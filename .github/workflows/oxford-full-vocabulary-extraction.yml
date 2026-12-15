@@ -90,7 +90,11 @@ jobs:
           assert report["processed_wordlists"] == 480, report
           assert report["failed_wordlists"] == 0, report
           assert data["entry_count"] == len(rows) > 0, (data.get("entry_count"), len(rows))
-          assert report["duplicate_word_url_count"] == 0, report
+          # Oxford intentionally reuses dictionary headword URLs across Word Lists.
+          # Validate row identity instead: source_row_id must be unique per source DOM row.
+          source_row_ids = [row["source_row_id"] for row in rows]
+          assert all(source_row_ids), "Missing source_row_id"
+          assert len(source_row_ids) == len(set(source_row_ids)), "Duplicate source_row_id detected"
           assert len(report["processed_sublist_ids"]) == 480, report
           assert len({r["sublist_id"] for r in report["failed"]}) == 0, report
           print(json.dumps({
