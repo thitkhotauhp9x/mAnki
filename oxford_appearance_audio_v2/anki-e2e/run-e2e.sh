@@ -18,9 +18,18 @@ test -x "$NODE_BIN"
 test -f "$PLAYWRIGHT_CLI"
 "$NODE_BIN" "$PLAYWRIGHT_CLI" install-deps chromium
 
-echo "==> Running official Anki Playwright E2E suite"
+echo "==> Preparing writable Anki build cache for unprivileged runtime"
+chown -R anki:anki /opt/anki/out
+mkdir -p /home/anki/.cache
+chown -R anki:anki /home/anki
+
+echo "==> Running official Anki Playwright E2E suite as non-root user"
 set +e
-just test-e2e
+runuser -u anki -- env \\
+  HOME=/home/anki \\
+  PATH="/opt/anki/out/extracted/node/bin:${PATH}" \\
+  PLAYWRIGHT_BROWSERS_PATH=/opt/anki/out/playwright-browsers \\
+  just test-e2e
 test_status=$?
 set -e
 
