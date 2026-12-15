@@ -1,0 +1,56 @@
+name: Generate npm lockfile
+
+on:
+  push:
+    branches:
+      - chore/add-static-quality-gates
+    paths:
+      - oxford_appearance_audio_v2/package.json
+      - .github/workflows/generate-npm-lock.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: npm-lock-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  lockfile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out branch
+        uses: actions/checkout@v4
+        with:
+          ref: chore/add-static-quality-gates
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.16.0"
+          cache: npm
+          cache-dependency-path: oxford_appearance_audio_v2/package.json
+
+      - name: Generate lockfile
+        working-directory: oxford_appearance_audio_v2
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Verify clean installation from lockfile
+        working-directory: oxford_appearance_audio_v2
+        run: |
+          npm ci --no-audit --no-fund
+          npm ls --depth=0
+
+      - name: Commit lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add oxford_appearance_audio_v2/package-lock.json
+          if git diff --cached --quiet; then
+            echo "Lockfile is already up to date."
+          else
+            git commit -m "build(deps): add reproducible npm lockfile"
+            git push origin HEAD:chore/add-static-quality-gates
+          fi
