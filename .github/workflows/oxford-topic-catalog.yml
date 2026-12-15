@@ -37,8 +37,8 @@ jobs:
         run: docker compose -f tools/oxford-topic-catalog/compose.yaml build
       - name: Smoke test container entrypoint
         run: docker compose -f tools/oxford-topic-catalog/compose.yaml run --rm oxford-catalog --help
-      - name: Extract live Oxford Topic catalog
-        run: docker compose -f tools/oxford-topic-catalog/compose.yaml run --rm oxford-catalog --output-dir data/oxford-topics
+      - name: Extract catalog and verify all Word List URLs
+        run: docker compose -f tools/oxford-topic-catalog/compose.yaml run --rm oxford-catalog --output-dir data/oxford-topics --check-links --delay 0.6
       - name: Validate extracted catalog
         run: |
           python - <<'PY'
@@ -49,12 +49,14 @@ jobs:
           assert report["word_list_count"] > 0, report
           assert report["missing_sublist_id_count"] == 0, report
           assert report["duplicate_url_count"] == 0, report
+          assert report["not_checked_count"] == 0, report
+          assert report["reachable_count"] + report["unreachable_count"] == report["word_list_count"], report
           print(json.dumps(report, ensure_ascii=False, indent=2))
           PY
       - name: Upload catalog artifact
         uses: actions/upload-artifact@v7
         with:
-          name: oxford-topic-catalog
+          name: oxford-topic-catalog-m2-1
           path: data/oxford-topics/
           if-no-files-found: error
           retention-days: 30
