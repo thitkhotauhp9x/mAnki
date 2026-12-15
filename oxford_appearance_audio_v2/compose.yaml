@@ -56,5 +56,23 @@ services:
     stdin_open: true
     tty: true
 
+  # Official Anki headless E2E harness. Isolated from the app browser-smoke suite.
+  anki-e2e:
+    build:
+      context: ./anki-e2e
+      dockerfile: Dockerfile
+      args:
+        ANKI_REF: "26.11"
+    image: manki-anki-e2e:26.11
+    profiles: ["anki-e2e"]
+    init: true
+    environment:
+      CI: "1"
+      PLAYWRIGHT_BROWSERS_PATH: /opt/anki/out/playwright-browsers
+    volumes:
+      - anki_e2e_build:/opt/anki/out
+      - ./anki-e2e/artifacts:/artifacts
+
 volumes:
   node_modules:
+  anki_e2e_build:
