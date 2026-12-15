@@ -11,6 +11,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import requests
 from playwright.sync_api import sync_playwright
 
 from wordlist_parser import parse_wordlist_html
@@ -46,7 +47,7 @@ def load_catalog(path: Path) -> list[dict]:
     return valid
 
 
-def save_outputs(output_dir: Path, entries: list[dict], checkpoint: dict, expected: int):
+def save_outputs(output_dir: Path, entries: list[dict], checkpoint: dict, expected: int, audio_url_checks=None):
     output_dir.mkdir(parents=True, exist_ok=True)
     atomic_json(output_dir / "vocabulary.json", {
         "schema_version": "1.0.0",
@@ -82,7 +83,8 @@ def save_outputs(output_dir: Path, entries: list[dict], checkpoint: dict, expect
         "duplicate_word_url_count": len(entries) - len({x["word_url"] for x in entries}),
         "processed_sublist_ids": checkpoint["processed_sublist_ids"],
         "failed": checkpoint["failed"],
-        "audio_urls_checked_for_http_or_playback": False,
+        "audio_urls_checked_for_http_or_playback": bool(audio_url_checks),
+        "audio_url_checks": audio_url_checks or [],
     }
     atomic_json(output_dir / "extraction_report.json", report)
 
@@ -96,9 +98,10 @@ def main():
     parser.add_argument("--timeout", type=int, default=90000)
     parser.add_argument("--retries", type=int, default=3)
     parser.add_argument("--no-resume", action="store_true")
+    parser.add_argument("--check-audio-sample", type=int, default=0, help="Check HTTP status for the first N unique audio URLs (0 = disabled)")
     args = parser.parse_args()
-    if args.limit < 0 or args.delay < 0 or args.retries < 1:
-        parser.error("--limit and --delay must be >= 0; --retries must be >= 1")
+    if args.limit < 0 or args.delay < 0 or args.retries < 1 or args.check_audio_sample < 0:
+        parser.error("--limit, --delay and --check-audio-sample must be >= 0; --retries must be >= 1")
     if not args.catalog.is_file():
         raise SystemExit(f"Catalog not found: {args.catalog}")
 
@@ -180,10 +183,40 @@ def main():
         finally:
             browser.close()
 
+    audio_url_checks = []
+    if args.check_audio_sample:
+        seen_audio_urls = []
+        seen = set()
+        for row in entries:
+            for field in ("audio_uk_mp3", "audio_uk_ogg", "audio_us_mp3", "audio_us_ogg"):
+                url = row.get(field)
+                if url and url not in seen:
+                    seen.add(url)
+                    seen_audio_urls.append({"field": field, "url": url})
+        session = requests.Session()
+        session.headers.update({
+            "User-Agent": "mAnki-OxfordAudioCheck/1.0 (educational; low-rate)",
+            "Range": "bytes=0-0",
+        })
+        for item in seen_audio_urls[:args.check_audio_sample]:
+            try:
+                response = session.get(item["url"], timeout=15, stream=True)
+                audio_url_checks.append({
+                    **item, "http_status": response.status_code,
+                    "status": "reachable" if response.status_code < 400 else "unreachable",
+                })
+                response.close()
+            except requests.RequestException as exc:
+                audio_url_checks.append({
+                    **item, "http_status": None, "status": "request_failed",
+                    "error": f"{type(exc).__name__}: {exc}",
+                })
+        session.close()
+
     save_outputs(args.output_dir, entries, {
         "processed_sublist_ids": sorted(processed),
         "failed": list(failures_by_id.values()),
-    }, len(lists))
+    }, len(lists), audio_url_checks)
     print(f"Done: {len(processed)}/{len(lists)} lists; {len(entries)} entries; {len(failures_by_id)} failed.")
     if failures_by_id:
         raise SystemExit(2)
