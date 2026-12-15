@@ -12,6 +12,7 @@ Project documentation has been consolidated under **[docs/](docs/)**. Static qua
 - [Docker setup report](docs/oxford_appearance_audio_v2/DOCKER-SETUP-REPORT.md)
 - [SMART KPI execution report](docs/oxford_appearance_audio_v2/SMART-KPI-V2-REPORT.md)
 - [Static quality gates](docs/QUALITY-GATES.md)
+- [Native Anki E2E testing](docs/ANKI-E2E.md)
 
 ## Source and data
 

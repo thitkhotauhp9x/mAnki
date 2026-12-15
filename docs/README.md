@@ -75,6 +75,10 @@ The workflow publishes `latest` on `main`, semantic-version tags on version rele
 
 Pull requests never receive package-write permission and never publish images.
 
+## Native Anki E2E
+
+The separate `Anki Native E2E` workflow builds the upstream Anki source (pinned to 26.11) in an isolated Docker image and runs Anki's official Playwright + mediasrv test harness. This is distinct from the project's Chromium browser smoke tests. See the [native Anki E2E guide](ANKI-E2E.md) for local Docker Compose commands, resource requirements, and limitations.
+
 ## Code quality
 
 Static checks for JavaScript, CSS, HTML, Dockerfile, GitHub Actions and Markdown are described in the [quality gates guide](QUALITY-GATES.md).
