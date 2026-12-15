@@ -11,7 +11,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
+from playwright.sync_api import sync_playwright
 
 from wordlist_parser import parse_wordlist_html
 
@@ -35,7 +35,7 @@ def atomic_json(path: Path, payload):
 
 def load_catalog(path: Path) -> list[dict]:
     payload = json.loads(path.read_text(encoding="utf-8"))
-    records = payload.get("records", payload if isinstance(payload, list) else [])
+    records = payload if isinstance(payload, list) else payload.get("records", [])
     if not isinstance(records, list):
         raise ValueError("Catalog must contain a records array")
     valid = []
