@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/thitkhotauhp9x/mAnki/blob/feat/m3-2-oxford-anki-note-schema/schemas/oxford-anki-note.schema.json",
+  "title": "mAnki Oxford Vocabulary Note",
+  "description": "Anki Note field contract for Oxford Word List records. Tags are imported through Anki's special Tags column, not stored as a Note field.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "SourceRowID",
+    "Word",
+    "Topic",
+    "Category",
+    "WordList",
+    "SourceURL"
+  ],
+  "properties": {
+    "SourceRowID": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Stable source identity; first Anki field to make duplicate detection independent of Word/word_url."
+    },
+    "Word": {
+      "type": "string",
+      "minLength": 1
+    },
+    "PartOfSpeech": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "PartOfSpeechStatus": {
+      "type": "string",
+      "enum": [
+        "provided",
+        "not_provided_in_wordlist"
+      ]
+    },
+    "CEFR": {
+      "type": "string",
+      "enum": [
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+        "C1",
+        "C2"
+      ]
+    },
+    "Meaning": {
+      "type": "string",
+      "description": "Reserved optional enrichment field; not present in current Oxford extraction. Leave empty; do not infer."
+    },
+    "Example": {
+      "type": "string",
+      "description": "Reserved optional enrichment field; not present in current Oxford extraction. Leave empty; do not invent."
+    },
+    "AudioUKMP3": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uri"
+    },
+    "AudioUKOGG": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uri"
+    },
+    "AudioUSMP3": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uri"
+    },
+    "AudioUSOGG": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uri"
+    },
+    "AudioUKStatus": {
+      "type": "string"
+    },
+    "AudioUSStatus": {
+      "type": "string"
+    },
+    "Topic": {
+      "type": "string",
+      "minLength": 1
+    },
+    "Category": {
+      "type": "string",
+      "minLength": 1
+    },
+    "WordList": {
+      "type": "string",
+      "minLength": 1
+    },
+    "SublistID": {
+      "type": "string",
+      "minLength": 1
+    },
+    "WordListURL": {
+      "type": "string",
+      "format": "uri"
+    },
+    "SourceURL": {
+      "type": "string",
+      "format": "uri",
+      "description": "Maps from source word_url."
+    }
+  }
+}
