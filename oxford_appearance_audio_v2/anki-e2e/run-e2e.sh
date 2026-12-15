@@ -20,8 +20,9 @@ test -f "$PLAYWRIGHT_CLI"
 
 echo "==> Preparing writable Anki build cache for unprivileged runtime"
 chown -R anki:anki /opt/anki/out
-mkdir -p /home/anki/.cache
-chown -R anki:anki /home/anki
+mkdir -p /home/anki/.cache /tmp/runtime-anki
+chown -R anki:anki /home/anki /tmp/runtime-anki
+chmod 0700 /tmp/runtime-anki
 
 echo "==> Running official Anki Playwright E2E suite as non-root user"
 set +e
