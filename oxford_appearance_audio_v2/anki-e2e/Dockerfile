@@ -10,7 +10,7 @@ ARG UV_VERSION=0.13.7
 ENV CI=1 \
     PYTHONUNBUFFERED=1 \
     UV_PYTHON=3.13 \
-    UV_BINARY=/root/.local/bin/uv \
+    UV_BINARY=/usr/local/bin/uv \
     PATH=/root/.cargo/bin:/root/.local/bin:${PATH}
 
 RUN apt-get update && apt-get install --yes --no-install-recommends \
@@ -28,7 +28,8 @@ RUN apt-get update && apt-get install --yes --no-install-recommends \
 
 # Rust version is selected automatically from the checked-out Anki rust-toolchain.toml.
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y \
-    && curl -LsSf "https://astral.sh/uv/${UV_VERSION}/install.sh" | sh
+    && curl -LsSf "https://astral.sh/uv/${UV_VERSION}/install.sh" | sh \
+    && install -m 0755 /root/.local/bin/uv /usr/local/bin/uv
 
 RUN useradd --create-home --uid 10001 --shell /bin/bash anki
 
@@ -36,6 +37,7 @@ WORKDIR /opt/anki
 RUN git clone --depth 1 --branch "${ANKI_REF}" https://github.com/ankitects/anki.git . \
     && test "$(git rev-parse HEAD)" = "${ANKI_COMMIT}" \
     && cargo install just --locked \
+    && install -m 0755 /root/.cargo/bin/just /usr/local/bin/just \
     && ./tools/install-n2 \
     && uv python install 3.13 --default
 
