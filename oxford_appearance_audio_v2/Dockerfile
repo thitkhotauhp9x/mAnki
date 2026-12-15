@@ -1,0 +1,26 @@
+# Playwright's official image includes Node.js and browser system dependencies.
+# Keep this version aligned with the "playwright" npm dependency.
+FROM mcr.microsoft.com/playwright:v1.66.0-noble
+
+ENV NODE_ENV=development \
+    CI=1 \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    npm_config_audit=false \
+    npm_config_fund=false
+
+WORKDIR /workspace
+
+# Install dependencies separately to improve Docker layer caching.
+COPY package.json ./
+RUN npm install --include=dev --no-audit --no-fund
+
+# Source is bind-mounted by Compose during development/test; COPY also makes
+# the image usable without a bind mount.
+COPY . .
+
+# Prepare directories used by bind mounts and switch to the non-root Playwright user.
+RUN mkdir -p /workspace/coverage /workspace/dist \
+    && chown -R pwuser:pwuser /workspace
+USER pwuser
+
+CMD ["npm", "run", "test"]
