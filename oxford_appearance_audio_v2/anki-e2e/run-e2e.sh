@@ -3,6 +3,10 @@ set -Eeuo pipefail
 
 cd /opt/anki
 
+# Anki bundles Node.js under out/extracted; upstream Just recipes invoke yarn via /usr/bin/env node.
+export PATH="/opt/anki/out/extracted/node/bin:${PATH}"
+mkdir -p /artifacts
+
 echo "==> Building upstream Anki (pinned release 26.11)"
 just build
 
