@@ -1,0 +1,71 @@
+name: oxford-appearance-audio
+
+x-app: &app
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: oxford-appearance-audio:dev
+  working_dir: /workspace
+  init: true
+  shm_size: "1gb"
+  environment:
+    CI: "1"
+    NODE_ENV: development
+    PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+  volumes:
+    - .:/workspace
+    - node_modules:/workspace/node_modules
+
+services:
+  unit:
+    <<: *app
+    profiles: ["test"]
+    command: ["npm", "test"]
+
+  legacy:
+    <<: *app
+    profiles: ["test"]
+    command: ["npm", "run", "test:legacy"]
+
+  coverage:
+    <<: *app
+    profiles: ["coverage"]
+    command: ["npm", "run", "test:coverage"]
+    volumes:
+      - .:/workspace
+      - node_modules:/workspace/node_modules
+      - ./coverage:/workspace/coverage
+
+  build:
+    <<: *app
+    profiles: ["build"]
+    command: ["npm", "run", "build"]
+    volumes:
+      - .:/workspace
+      - node_modules:/workspace/node_modules
+      - ./dist:/workspace/dist
+
+  browser-e2e:
+    <<: *app
+    profiles: ["e2e"]
+    command: ["npm", "run", "test:e2e"]
+
+  verify:
+    <<: *app
+    profiles: ["verify"]
+    command: ["npm", "run", "verify:coverage"]
+    volumes:
+      - .:/workspace
+      - node_modules:/workspace/node_modules
+      - ./coverage:/workspace/coverage
+      - ./dist:/workspace/dist
+
+  dev:
+    <<: *app
+    profiles: ["dev"]
+    command: ["bash"]
+    stdin_open: true
+    tty: true
+
+volumes:
+  node_modules:
