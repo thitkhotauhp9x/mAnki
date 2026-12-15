@@ -1,0 +1,44 @@
+name: Oxford DOM Inspection
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/oxford-dom-inspect.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-animals-page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install parser dependencies
+        run: python -m pip install -r tools/oxford-topic-catalog/requirements.txt
+      - name: Inspect Oxford Topic DOM grouping
+        run: |
+          python - <<'PY'
+          import requests
+          from bs4 import BeautifulSoup
+
+          url = "https://www.oxfordlearnersdictionaries.com/topic/category/animals_1"
+          response = requests.get(url, timeout=30, headers={"User-Agent": "mAnki-OxfordTopicCatalog/0.2 educational"})
+          response.raise_for_status()
+          soup = BeautifulSoup(response.text, "html.parser")
+          boxes = soup.select("div.topic_list div.topic-box.topic-box-secondary")
+          print(f"HTTP_STATUS={response.status_code}; CATEGORY_BOXES={len(boxes)}")
+          for i, box in enumerate(boxes, 1):
+              heading = box.find(["h2", "h3", "h4"])
+              anchors = box.select('a[href*="sublist="]')
+              print(f"\\nCATEGORY_BOX {i}")
+              print(f"HEADING_TAG={heading.name if heading else None}; HEADING_TEXT={heading.get_text(' ', strip=True) if heading else None!r}")
+              print(f"SUBLIST_COUNT={len(anchors)}")
+              for a in box.select("a[href]"):
+                  print(f"LINK text={a.get_text(' ', strip=True)!r} href={a.get('href')!r} classes={a.get('class')!r}")
+              print("BOX_HTML_START")
+              print(str(box)[:2400])
+              print("BOX_HTML_END")
+          PY

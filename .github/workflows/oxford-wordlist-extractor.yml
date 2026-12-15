@@ -1,0 +1,65 @@
+name: Oxford Word List Extractor
+
+on:
+  pull_request:
+    paths:
+      - "tools/oxford-topic-catalog/**"
+      - ".github/workflows/oxford-wordlist-extractor.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parser-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install parser dependencies
+        run: python -m pip install -r tools/oxford-topic-catalog/requirements.txt
+      - name: Run unit tests
+        run: python -m unittest discover -s tools/oxford-topic-catalog/tests -v
+
+  live-smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install Playwright and Chromium
+        run: |
+          python -m pip install -r tools/oxford-topic-catalog/requirements.txt
+          python -m pip install -r tools/oxford-topic-catalog/requirements-playwright.txt
+          python -m playwright install --with-deps chromium
+      - name: Generate current Oxford Topic catalog
+        run: python tools/oxford-topic-catalog/build_catalog.py --output-dir data/oxford-topics
+      - name: Extract first five Word Lists
+        run: |
+          python tools/oxford-topic-catalog/extract_wordlists.py --limit 5 --delay 1
+      - name: Resume extraction to eight Word Lists and check audio URLs
+        run: |
+          python tools/oxford-topic-catalog/extract_wordlists.py --limit 8 --delay 1 --check-audio-sample 10
+      - name: Validate smoke-test and resume outputs
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("data/oxford-vocabulary/vocabulary.json").read_text())
+          report = json.loads(Path("data/oxford-vocabulary/extraction_report.json").read_text())
+          checkpoint = json.loads(Path("data/oxford-vocabulary/checkpoint.json").read_text())
+          assert report["processed_wordlists"] == 8, report
+          assert report["failed_wordlists"] == 0, report
+          assert data["entry_count"] > 0, data
+          assert len(checkpoint["processed_sublist_ids"]) == 8, checkpoint
+          assert report["audio_urls_checked_for_http_or_playback"] is True, report
+          assert len(report["audio_url_checks"]) > 0, report
+          print(json.dumps(report, indent=2))
+          PY
+      - uses: actions/upload-artifact@v6
+        with:
+          name: oxford-vocabulary-smoke-test
+          path: data/oxford-vocabulary/

@@ -1,0 +1,106 @@
+name: Oxford Topic Catalog
+
+on:
+  pull_request:
+    paths:
+      - "tools/oxford-topic-catalog/**"
+      - ".github/workflows/oxford-topic-catalog.yml"
+  push:
+    branches: [main]
+    paths:
+      - "tools/oxford-topic-catalog/**"
+      - ".github/workflows/oxford-topic-catalog.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-extract:
+    name: Verify and extract Oxford catalog
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/oxford-topic-catalog/requirements.txt
+      - name: Install dependencies
+        run: python -m pip install -r tools/oxford-topic-catalog/requirements.txt
+      - name: Compile extractor
+        run: python -m py_compile tools/oxford-topic-catalog/build_catalog.py
+      - name: Run parser tests
+        run: python -m unittest discover -s tools/oxford-topic-catalog/tests -v
+      - name: Inspect Oxford category grouping on a Topic page
+        run: |
+          python - <<'PY'
+          import requests
+          from bs4 import BeautifulSoup
+          url = "https://www.oxfordlearnersdictionaries.com/topic/category/animals_1"
+          response = requests.get(url, timeout=30, headers={"User-Agent": "mAnki-OxfordTopicCatalog/0.2 educational"})
+          response.raise_for_status()
+          soup = BeautifulSoup(response.text, "html.parser")
+          anchors = soup.select('a[href*="sublist="]')
+          print(f"HTTP_STATUS={response.status_code}; SUBLIST_ANCHORS={len(anchors)}")
+          for index, anchor in enumerate(anchors[:12], 1):
+              print(f"\\nANCHOR {index}: text={anchor.get_text(' ', strip=True)!r}; href={anchor.get('href')!r}")
+              node = anchor
+              for depth in range(1, 7):
+                  node = node.parent
+                  if node is None:
+                      break
+                  classes = " ".join(node.get("class", [])) if hasattr(node, "get") else ""
+                  ident = node.get("id", "") if hasattr(node, "get") else ""
+                  text = " ".join(node.get_text(" ", strip=True).split())[:160] if hasattr(node, "get_text") else ""
+                  print(f"  PARENT[{depth}] tag={getattr(node, 'name', None)} class={classes!r} id={ident!r} text={text!r}")
+          PY
+      - name: Inspect Oxford category heading and child link markup
+        run: |
+          python - <<'PY'
+          import requests
+          from bs4 import BeautifulSoup
+          url = "https://www.oxfordlearnersdictionaries.com/topic/category/animals_1"
+          response = requests.get(url, timeout=30, headers={"User-Agent": "mAnki-OxfordTopicCatalog/0.2 educational"})
+          response.raise_for_status()
+          soup = BeautifulSoup(response.text, "html.parser")
+          boxes = soup.select("div.topic_list div.topic-box.topic-box-secondary")
+          print(f"HTTP_STATUS={response.status_code}; CATEGORY_BOXES={len(boxes)}")
+          for i, box in enumerate(boxes, 1):
+              heading = box.find(["h2", "h3", "h4"])
+              anchors = box.select('a[href*="sublist="]')
+              print(f"\\nCATEGORY_BOX {i}; HEADING={heading.get_text(' ', strip=True) if heading else None!r}; SUBLIST_COUNT={len(anchors)}")
+              for a in box.select("a[href]"):
+                  print(f"LINK text={a.get_text(' ', strip=True)!r} href={a.get('href')!r} classes={a.get('class')!r}")
+              print("BOX_HTML_START")
+              print(str(box)[:1800])
+              print("BOX_HTML_END")
+          PY
+      - name: Validate Compose configuration
+        run: docker compose -f tools/oxford-topic-catalog/compose.yaml config --quiet
+      - name: Build extractor image
+        run: docker compose -f tools/oxford-topic-catalog/compose.yaml build
+      - name: Smoke test container entrypoint
+        run: docker compose -f tools/oxford-topic-catalog/compose.yaml run --rm oxford-catalog --help
+      - name: Extract catalog and verify all Word List URLs
+        run: docker compose -f tools/oxford-topic-catalog/compose.yaml run --rm oxford-catalog --output-dir data/oxford-topics --check-links --delay 0.6
+      - name: Validate extracted catalog
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("data/oxford-topics/oxford_topic_catalog_report.json").read_text())
+          assert report["topic_count"] == 18, report
+          assert report["word_list_count"] > 0, report
+          assert report["missing_sublist_id_count"] == 0, report
+          assert report["duplicate_url_count"] == 0, report
+          assert report["not_checked_count"] == 0, report
+          assert report["reachable_count"] + report["unreachable_count"] == report["word_list_count"], report
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          PY
+      - name: Upload catalog artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: oxford-topic-catalog-m2-1
+          path: data/oxford-topics/
+          if-no-files-found: error
+          retention-days: 30

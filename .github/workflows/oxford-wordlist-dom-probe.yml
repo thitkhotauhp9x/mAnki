@@ -1,0 +1,120 @@
+name: Oxford Word List DOM Probe
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/oxford-wordlist-dom-probe.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-wordlist-dom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install Playwright
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Extract the exact Animal behaviour sublist
+        run: |
+          mkdir -p output
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+
+          url = "https://www.oxfordlearnersdictionaries.com/topic/animals?sublist=animal_behaviour_t"
+          sublist_id = "animal_behaviour_t"
+
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              page = browser.new_page()
+              response = page.goto(url, wait_until="domcontentloaded", timeout=60000)
+              if response is None or response.status != 200:
+                  raise RuntimeError(f"Word List request failed: {response.status if response else 'no response'}")
+
+              # Oxford renders many Word Lists in the same page DOM. Scope every
+              # record to the exact data-{sublist_id} attribute, not all page rows.
+              page.wait_for_function("""(id) => {
+                const selector = 'li[data-' + id + ']';
+                const rows = [...document.querySelectorAll(selector)];
+                return rows.length > 0 &&
+                  rows.some(row => row.querySelector('.sound.pron-uk[data-src-mp3]')) &&
+                  rows.some(row => row.querySelector('.sound.pron-us[data-src-mp3]'));
+              }""", arg=sublist_id, timeout=90000)
+
+              result = page.evaluate("""(sublistId) => {
+                const rows = [...document.querySelectorAll('li[data-' + sublistId + ']')];
+                const absolute = value => value ? new URL(value, location.origin).href : null;
+                const entries = rows.map(row => {
+                  const link = row.querySelector('a[href*="/definition/english/"]');
+                  const uk = row.querySelector('.sound.pron-uk[data-src-mp3]');
+                  const us = row.querySelector('.sound.pron-us[data-src-mp3]');
+                  const level = row.querySelector('.belong-to');
+                  const pos = row.querySelector('.pos');
+                  return {
+                    word: link?.textContent.trim() || null,
+                    word_url: link?.href || null,
+                    part_of_speech: pos?.textContent.trim() || null,
+                    cefr_level: level?.textContent.trim().toUpperCase() || null,
+                    audio: {
+                      uk: {
+                        mp3: absolute(uk?.getAttribute('data-src-mp3')),
+                        ogg: absolute(uk?.getAttribute('data-src-ogg'))
+                      },
+                      us: {
+                        mp3: absolute(us?.getAttribute('data-src-mp3')),
+                        ogg: absolute(us?.getAttribute('data-src-ogg'))
+                      }
+                    },
+                    source_row_id: row.id,
+                    source_html: row.outerHTML
+                  };
+                });
+                return {
+                  title: document.title,
+                  url: location.href,
+                  sublist_id: sublistId,
+                  page_audio_uk_count: document.querySelectorAll('.sound.pron-uk[data-src-mp3]').length,
+                  page_audio_us_count: document.querySelectorAll('.sound.pron-us[data-src-mp3]').length,
+                  entries
+                };
+              }""", sublist_id)
+
+              entries = result["entries"]
+              if not entries:
+                  raise AssertionError("No entries extracted for the requested Word List")
+              if len({entry["word_url"] for entry in entries}) != len(entries):
+                  raise AssertionError("Duplicate word entry URLs found")
+              required = ("word", "word_url", "part_of_speech", "cefr_level")
+              for index, entry in enumerate(entries):
+                  missing = [field for field in required if not entry[field]]
+                  if missing:
+                      raise AssertionError(f"Entry {index} missing fields: {missing}")
+                  for accent in ("uk", "us"):
+                      if not entry["audio"][accent]["mp3"]:
+                          raise AssertionError(f"Entry {index} missing {accent} MP3")
+
+              Path("output/animal_behaviour_wordlist.json").write_text(
+                  json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
+              )
+              print(f"HTTP_STATUS={response.status}")
+              print(f"SUBLIST_ID={sublist_id}")
+              print(f"EXTRACTED_ENTRIES={len(entries)}")
+              print(f"PAGE_UK_AUDIO_NODES={result['page_audio_uk_count']}")
+              print(f"PAGE_US_AUDIO_NODES={result['page_audio_us_count']}")
+              print("SAMPLE_ENTRIES=")
+              print(json.dumps(entries[:5], ensure_ascii=False, indent=2))
+              browser.close()
+          PY
+      - name: Upload extracted Word List evidence
+        uses: actions/upload-artifact@v6
+        with:
+          name: oxford-animal-behaviour-wordlist
+          path: output/animal_behaviour_wordlist.json
+          if-no-files-found: error
