@@ -57,5 +57,5 @@ class WordListParserTests(unittest.TestCase):
         self.assertNotEqual(rows[0]["word_url"], rows[1]["word_url"])
 
 
-if __(!) == "__main__":
+if __name__ == "__main__":
     unittest.main()
