@@ -116,7 +116,7 @@ def main():
         "records": records
     }
     (args.output_dir / "oxford_topic_wordlists.json").write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     fields = [
         "topic", "category", "word_list", "url", "sublist_id", "topic_url",
@@ -142,7 +142,7 @@ def main():
         "not_checked_count": sum(x["verification_status"] == "not_checked" for x in records)
     }
     (args.output_dir / "oxford_topic_catalog_report.json").write_text(
-        json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
