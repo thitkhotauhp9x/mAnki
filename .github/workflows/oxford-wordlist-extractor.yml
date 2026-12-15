@@ -35,7 +35,9 @@ jobs:
           python -m pip install -r tools/oxford-topic-catalog/requirements.txt
           python -m pip install -r tools/oxford-topic-catalog/requirements-playwright.txt
           python -m playwright install --with-deps chromium
-      - name: Generate current Oxford Topic catalog\n        run: python tools/oxford-topic-catalog/build_catalog.py --output-dir data/oxford-topics\n      - name: Extract first five Word Lists
+      - name: Generate current Oxford Topic catalog
+        run: python tools/oxford-topic-catalog/build_catalog.py --output-dir data/oxford-topics
+      - name: Extract first five Word Lists
         run: |
           python tools/oxford-topic-catalog/extract_wordlists.py --limit 5 --delay 1
       - name: Validate smoke-test outputs
