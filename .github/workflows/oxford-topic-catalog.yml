@@ -54,6 +54,27 @@ jobs:
                   text = " ".join(node.get_text(" ", strip=True).split())[:160] if hasattr(node, "get_text") else ""
                   print(f"  PARENT[{depth}] tag={getattr(node, 'name', None)} class={classes!r} id={ident!r} text={text!r}")
           PY
+      - name: Inspect Oxford category heading and child link markup
+        run: |
+          python - <<'PY'
+          import requests
+          from bs4 import BeautifulSoup
+          url = "https://www.oxfordlearnersdictionaries.com/topic/category/animals_1"
+          response = requests.get(url, timeout=30, headers={"User-Agent": "mAnki-OxfordTopicCatalog/0.2 educational"})
+          response.raise_for_status()
+          soup = BeautifulSoup(response.text, "html.parser")
+          boxes = soup.select("div.topic_list div.topic-box.topic-box-secondary")
+          print(f"HTTP_STATUS={response.status_code}; CATEGORY_BOXES={len(boxes)}")
+          for i, box in enumerate(boxes, 1):
+              heading = box.find(["h2", "h3", "h4"])
+              anchors = box.select('a[href*="sublist="]')
+              print(f"\\nCATEGORY_BOX {i}; HEADING={heading.get_text(' ', strip=True) if heading else None!r}; SUBLIST_COUNT={len(anchors)}")
+              for a in box.select("a[href]"):
+                  print(f"LINK text={a.get_text(' ', strip=True)!r} href={a.get('href')!r} classes={a.get('class')!r}")
+              print("BOX_HTML_START")
+              print(str(box)[:1800])
+              print("BOX_HTML_END")
+          PY
       - name: Validate Compose configuration
         run: docker compose -f tools/oxford-topic-catalog/compose.yaml config --quiet
       - name: Build extractor image
