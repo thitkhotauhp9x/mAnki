@@ -37,8 +37,8 @@ const bootCode = `
 
 ['front-template.html', 'back-template.html'].forEach(function (name) {
   var template = fs.readFileSync(path.join(templateDir, name), 'utf8');
-  template = template.replace(/<script>[\\s\\S]*?<\\/script>/gi, '').trim();
-  var result = template + '\\n\\n<script>\\n' + moduleSource + '\\n' + bootCode + '\\n</script>\\n';
+  template = template.replace(/<script>[\s\S]*?<\/script>/gi, '').trim();
+  var result = template + '\n\n<script>\n' + moduleSource + '\n' + bootCode + '\n</script>\n';
   fs.writeFileSync(path.join(outputDir, name), result, 'utf8');
 });
 
