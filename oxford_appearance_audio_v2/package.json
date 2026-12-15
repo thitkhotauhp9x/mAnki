@@ -32,7 +32,7 @@
     "@eslint/js": "9.39.5",
     "eslint": "9.39.5",
     "globals": "17.15.0",
-    "html-validate": "10.17.1",
+    "html-validate": "11.29.0",
     "markdownlint-cli2": "0.24.2",
     "prettier": "3.10.3",
     "stylelint": "17.16.0"
