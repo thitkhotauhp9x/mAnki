@@ -20,6 +20,10 @@ The CSS rules are correctness-focused. The current Anki stylesheet uses delibera
 
 HTML validation is limited to source templates and fixtures. Anki fields such as `{{Front}}` and `{{Back}}` are retained as template placeholders. Generated `dist/` HTML is exercised through the existing Chromium browser smoke tests.
 
+## Runtime requirement
+
+Use Node.js 22.16.0 or newer for local installation and linting. This satisfies HTML-Validate 11 and ESLint 10; Stylelint is pinned to the compatible 17.x line so the current Playwright image does not need the newer Node 22.22.2 runtime required by Stylelint 18.
+
 ## Run locally
 
 From the project source directory:
