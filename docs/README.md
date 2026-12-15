@@ -4,30 +4,37 @@ Oxford Appearance Audio project: Anki vocabulary cards with UK/US pronunciation 
 
 ![CI](https://github.com/thitkhotauhp9x/mAnki/actions/workflows/ci.yml/badge.svg)
 
+## Use the deck in Anki
+
+For installation and learner-facing instructions, see the **[Anki Desktop user guide](ANKI-USER-GUIDE.md)**.
+
+It covers:
+
+- Building the generated Front/Back templates and Styling.
+- Creating a dedicated mAnki Note Type.
+- Importing the 508-note CSV with HTML enabled.
+- Using UK/US audio and playback-speed controls.
+- Syncing the collection to AnkiMobile / AnkiDroid.
+
 ## Project
 
 The Oxford Appearance Audio V2 implementation lives in `oxford_appearance_audio_v2/`.
 
 - Docker / Docker Compose development environment
-
 - Vitest + V8 coverage configuration
-
 - Legacy regression suite
-
 - Chromium browser smoke tests
-
 - Generated Anki Front / Back templates
-
 - 508-note CSV dataset
 
-## Quick start
+## Developer quick start
+
+Run from the repository root:
 
 ```bash
-
 cd oxford_appearance_audio_v2
 docker compose build
 docker compose --profile verify run --rm verify
-
 ```
 
 ## GitHub Actions
@@ -39,15 +46,10 @@ The `CI and Publish` workflow runs on pull requests into `main`, relevant pushes
 The verification job:
 
 1. Validates the Docker Compose configuration.
-
 2. Builds the Docker verification image.
-
 3. Runs Vitest unit tests with V8 coverage thresholds.
-
 4. Runs legacy Node.js regression tests.
-
 5. Runs Chromium browser smoke tests using local audio fixtures.
-
 6. Builds the Anki Front/Back templates and Styling CSS.
 
 Coverage reports and generated templates are uploaded as the `manki-ci-results` artifact for 14 days.
@@ -57,18 +59,14 @@ Coverage reports and generated templates are uploaded as the `manki-ci-results` 
 After the verification job succeeds, pushes to `main` and semantic-version tags publish to GitHub Container Registry:
 
 ```bash
-
 docker pull ghcr.io/thitkhotauhp9x/manki:latest
-
 ```
 
 Create and push a version tag to publish a versioned image:
 
 ```bash
-
 git tag v2.0.1
 git push origin v2.0.1
-
 ```
 
 The workflow publishes `latest` on `main`, semantic-version tags on version releases, and a short-SHA tag. It uses the repository-scoped `GITHUB_TOKEN`; no personal access token is needed. The current image target is `linux/amd64`.
@@ -87,4 +85,4 @@ Static checks for JavaScript, CSS, HTML, Dockerfile, GitHub Actions and Markdown
 
 Dependabot checks npm dependencies in `oxford_appearance_audio_v2/` and GitHub Actions versions weekly.
 
-Native Anki Desktop integration remains a separate verification step. See `oxford_appearance_audio_v2/DOCKER.md` for details.
+Native Anki Desktop integration remains a separate verification step. See `oxford_appearance_audio_v2/DOCKER.md` for developer environment details.
