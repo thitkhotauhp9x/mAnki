@@ -1,0 +1,71 @@
+name: Oxford Word List Extractor
+
+on:
+  pull_request:
+    paths:
+      - "tools/oxford-topic-catalog/**"
+      - ".github/workflows/oxford-wordlist-extractor.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parser-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install parser dependencies
+        run: python -m pip install -r tools/oxford-topic-catalog/requirements.txt
+      - name: Run unit tests
+        run: python -m unittest discover -s tools/oxford-topic-catalog/tests -v
+
+  live-smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install Playwright and Chromium
+        run: |
+          python -m pip install -r tools/oxford-topic-catalog/requirements.txt
+          python -m pip install -r tools/oxford-topic-catalog/requirements-playwright.txt
+          python -m playwright install --with-deps chromium
+      - name: Build five-list catalog sample
+        run: |
+          mkdir -p data/oxford-topics
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from urllib.request import urlopen
+          url = "https://raw.githubusercontent.com/thitkhotauhp9x/mAnki/feat/oxford-topic-catalog-toolkit/data/oxford-topics/oxford_topic_wordlists.json"
+          try:
+              with urlopen(url, timeout=30) as response:
+                  payload = json.load(response)
+          except Exception as exc:
+              raise SystemExit("Catalog JSON is not committed to the branch; provide it as an artifact or commit the generated catalog before running live extraction.") from exc
+          Path("data/oxford-topics/oxford_topic_wordlists.json").write_text(json.dumps(payload), encoding="utf-8")
+          PY
+      - name: Extract first five Word Lists
+        run: |
+          python tools/oxford-topic-catalog/extract_wordlists.py --limit 5 --delay 1
+      - name: Validate smoke-test outputs
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("data/oxford-vocabulary/vocabulary.json").read_text())
+          report = json.loads(Path("data/oxford-vocabulary/extraction_report.json").read_text())
+          assert report["processed_wordlists"] == 5, report
+          assert report["failed_wordlists"] == 0, report
+          assert data["entry_count"] > 0, data
+          print(json.dumps(report, indent=2))
+          PY
+      - uses: actions/upload-artifact@v6
+        with:
+          name: oxford-vocabulary-smoke-test
+          path: data/oxford-vocabulary/
