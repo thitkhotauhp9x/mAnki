@@ -15,8 +15,8 @@ permissions:
   contents: read
 
 jobs:
-  verify:
-    name: Verify Oxford catalog toolkit
+  verify-and-extract:
+    name: Verify and extract Oxford catalog
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -37,3 +37,24 @@ jobs:
         run: docker compose -f tools/oxford-topic-catalog/compose.yaml build
       - name: Smoke test container entrypoint
         run: docker compose -f tools/oxford-topic-catalog/compose.yaml run --rm oxford-catalog --help
+      - name: Extract live Oxford Topic catalog
+        run: docker compose -f tools/oxford-topic-catalog/compose.yaml run --rm oxford-catalog --output-dir data/oxford-topics
+      - name: Validate extracted catalog
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("data/oxford-topics/oxford_topic_catalog_report.json").read_text())
+          assert report["topic_count"] == 18, report
+          assert report["word_list_count"] > 0, report
+          assert report["missing_sublist_id_count"] == 0, report
+          assert report["duplicate_url_count"] == 0, report
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          PY
+      - name: Upload catalog artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: oxford-topic-catalog
+          path: data/oxford-topics/
+          if-no-files-found: error
+          retention-days: 30
