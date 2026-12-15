@@ -58,6 +58,10 @@ The workflow publishes `latest` on `main`, semantic-version tags on version rele
 
 Pull requests never receive package-write permission and never publish images.
 
+## Code quality
+
+Static checks for JavaScript, CSS, HTML, Dockerfile, GitHub Actions and Markdown are described in the [quality gates guide](QUALITY-GATES.md).
+
 ## Dependency updates
 
 Dependabot checks npm dependencies in `oxford_appearance_audio_v2/` and GitHub Actions versions weekly.

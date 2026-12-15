@@ -12,6 +12,15 @@ updates:
         patterns:
           - "vitest"
           - "@vitest/*"
+      static-quality-tools:
+        patterns:
+          - "@eslint/js"
+          - "eslint"
+          - "globals"
+          - "html-validate"
+          - "markdownlint-cli2"
+          - "prettier"
+          - "stylelint"
     commit-message:
       prefix: "chore(deps)"
 

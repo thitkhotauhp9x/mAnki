@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/thitkhotauhp9x/mAnki/actions/workflows/ci.yml/badge.svg)
 
-Project documentation has been consolidated under **[docs/](docs/)**.
+Project documentation has been consolidated under **[docs/](docs/)**. Static quality gates cover JavaScript, CSS, HTML, Dockerfile, GitHub Actions and Markdown.
 
 ## Documentation
 
@@ -11,6 +11,7 @@ Project documentation has been consolidated under **[docs/](docs/)**.
 - [Docker and Docker Compose guide](docs/oxford_appearance_audio_v2/DOCKER.md)
 - [Docker setup report](docs/oxford_appearance_audio_v2/DOCKER-SETUP-REPORT.md)
 - [SMART KPI execution report](docs/oxford_appearance_audio_v2/SMART-KPI-V2-REPORT.md)
+- [Static quality gates](docs/QUALITY-GATES.md)
 
 ## Source and data
 
