@@ -30,7 +30,9 @@ runuser -u anki -- env \
   XDG_RUNTIME_DIR=/tmp/runtime-anki \
   UV_PYTHON_INSTALL_DIR=/opt/uv/python \
   UV_CACHE_DIR=/opt/uv/cache \
-  PATH="/opt/anki/out/extracted/node/bin:/usr/local/bin:/usr/bin:/bin" \
+  CARGO_HOME=/opt/cargo \
+  RUSTUP_HOME=/opt/rustup \
+  PATH="/opt/cargo/bin:/opt/anki/out/extracted/node/bin:/usr/local/bin:/usr/bin:/bin" \
   PLAYWRIGHT_BROWSERS_PATH=/opt/anki/out/playwright-browsers \
   just test-e2e
 test_status=$?
