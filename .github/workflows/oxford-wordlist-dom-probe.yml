@@ -20,10 +20,12 @@ jobs:
         run: |
           python -m pip install playwright
           python -m playwright install --with-deps chromium
-      - name: Wait for dynamic Word List DOM and inspect audio attributes
+      - name: Wait for dynamic Word List DOM and extract sample rows
         run: |
+          mkdir -p output
           python - <<'PY'
           import json
+          from pathlib import Path
           from playwright.sync_api import sync_playwright
 
           url = "https://www.oxfordlearnersdictionaries.com/topic/animals?sublist=animal_behaviour_t"
@@ -32,14 +34,19 @@ jobs:
               page = browser.new_page()
               response = page.goto(url, wait_until="domcontentloaded", timeout=60000)
               print(f"HTTP_STATUS={response.status if response else None}")
-              page.wait_for_selector(".sound.pron-uk[data-src-mp3]", timeout=60000)
-              page.wait_for_selector(".sound.pron-us[data-src-mp3]", timeout=60000)
-              page.wait_for_selector(".belong-to", timeout=60000)
-              page.wait_for_load_state("networkidle", timeout=60000)
+
+              # Wait for attached DOM nodes, not visible nodes: Oxford keeps some
+              # audio controls visually hidden until interaction.
+              page.wait_for_function("""() =>
+                document.querySelectorAll('.sound.pron-uk[data-src-mp3]').length > 0 &&
+                document.querySelectorAll('.sound.pron-us[data-src-mp3]').length > 0 &&
+                document.querySelectorAll('.belong-to').length > 0
+              """, timeout=90000)
 
               rows = page.evaluate("""() => {
                 const anchors = [...document.querySelectorAll('a[href*="/definition/english/"]')];
                 const results = [];
+                const seen = new Set();
                 for (const a of anchors) {
                   let node = a;
                   let row = null;
@@ -50,6 +57,9 @@ jobs:
                     if (uk && us && level) { row = {node, uk, us, level, depth}; break; }
                   }
                   if (!row) continue;
+                  const key = [a.href, row.uk.getAttribute('data-src-mp3'), row.us.getAttribute('data-src-mp3')].join('|');
+                  if (seen.has(key)) continue;
+                  seen.add(key);
                   results.push({
                     word: a.textContent.trim(),
                     word_url: a.href,
@@ -63,13 +73,31 @@ jobs:
                     row_html: row.node.outerHTML.slice(0, 5000)
                   });
                 }
-                return results;
+                return {
+                  title: document.title,
+                  audio_uk_count: document.querySelectorAll('.sound.pron-uk[data-src-mp3]').length,
+                  audio_us_count: document.querySelectorAll('.sound.pron-us[data-src-mp3]').length,
+                  cefr_count: document.querySelectorAll('.belong-to').length,
+                  rows: results
+                };
               }""")
-              print(f"EXTRACTED_ROWS={len(rows)}")
-              for row in rows:
+
+              Path("output/animal_behaviour_probe.json").write_text(
+                  json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8"
+              )
+              print(f"PAGE_TITLE={rows['title']}")
+              print(f"UK_AUDIO_NODES={rows['audio_uk_count']}")
+              print(f"US_AUDIO_NODES={rows['audio_us_count']}")
+              print(f"CEFR_NODES={rows['cefr_count']}")
+              print(f"EXTRACTED_ROWS={len(rows['rows'])}")
+              for row in rows["rows"]:
                   if row["word"].casefold() in {"baa", "bark"}:
                       print(json.dumps(row, ensure_ascii=False, indent=2))
-              print("SAMPLE_FIRST_3=")
-              print(json.dumps(rows[:3], ensure_ascii=False, indent=2))
               browser.close()
           PY
+      - name: Upload DOM probe evidence
+        uses: actions/upload-artifact@v6
+        with:
+          name: oxford-animal-behaviour-dom-probe
+          path: output/animal_behaviour_probe.json
+          if-no-files-found: error
