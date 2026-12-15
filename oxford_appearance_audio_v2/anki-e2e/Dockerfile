@@ -13,7 +13,9 @@ ENV CI=1 \
     UV_BINARY=/usr/local/bin/uv \
     UV_PYTHON_INSTALL_DIR=/opt/uv/python \
     UV_CACHE_DIR=/opt/uv/cache \
-    PATH=/root/.cargo/bin:/root/.local/bin:${PATH}
+    CARGO_HOME=/opt/cargo \
+    RUSTUP_HOME=/opt/rustup \
+    PATH=/opt/cargo/bin:/usr/local/bin:/root/.local/bin:${PATH}
 
 RUN apt-get update && apt-get install --yes --no-install-recommends \
     autoconf bash build-essential ca-certificates curl findutils g++ gcc git grep \
@@ -29,7 +31,8 @@ RUN apt-get update && apt-get install --yes --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Rust version is selected automatically from the checked-out Anki rust-toolchain.toml.
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y \
+RUN mkdir -p /opt/cargo /opt/rustup /opt/uv/python /opt/uv/cache \
+    && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | env CARGO_HOME=/opt/cargo RUSTUP_HOME=/opt/rustup sh -s -- -y \
     && curl -LsSf "https://astral.sh/uv/${UV_VERSION}/install.sh" | sh \
     && install -m 0755 /root/.local/bin/uv /usr/local/bin/uv
 
@@ -40,10 +43,11 @@ RUN useradd --create-home --uid 10001 --shell /bin/bash anki \
 WORKDIR /opt/anki
 RUN git clone --depth 1 --branch "${ANKI_REF}" https://github.com/ankitects/anki.git . \
     && test "$(git rev-parse HEAD)" = "${ANKI_COMMIT}" \
-    && cargo install just --locked \
-    && install -m 0755 /root/.cargo/bin/just /usr/local/bin/just \
+    && CARGO_HOME=/opt/cargo RUSTUP_HOME=/opt/rustup cargo install just --locked \
+    && install -m 0755 /opt/cargo/bin/just /usr/local/bin/just \
     && ./tools/install-n2 \
-    && UV_PYTHON_INSTALL_DIR=/opt/uv/python uv python install 3.13 --default
+    && UV_PYTHON_INSTALL_DIR=/opt/uv/python uv python install 3.13 --default \
+    && chown -R anki:anki /opt/cargo /opt/rustup /opt/uv
 
 COPY --chmod=0755 run-e2e.sh /usr/local/bin/run-e2e
 
