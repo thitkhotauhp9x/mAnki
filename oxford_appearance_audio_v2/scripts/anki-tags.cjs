@@ -90,7 +90,7 @@ function createAnkiTags(record, maps) {
   const cefr = typeof record.cefr === "string" ? record.cefr.trim().toUpperCase() : "";
 
   if (!CEFR_LEVELS.has(cefr)) {
-    throw new TypeError("cefr must be one of A1, A2, B1, B2, C1, or C2");
+    throw new TypeError("CEFR must be one of A1, A2, B1, B2, C1, or C2");
   }
   if (!maps.topic.has(topic) || !maps.category.has(category)) {
     throw new TypeError("record topic/category is missing from the prebuilt tag maps");
