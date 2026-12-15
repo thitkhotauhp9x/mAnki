@@ -1,0 +1,55 @@
+name: Anki Native E2E
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "oxford_appearance_audio_v2/anki-e2e/**"
+      - "oxford_appearance_audio_v2/compose.yaml"
+      - ".github/workflows/anki-e2e.yml"
+  push:
+    branches: [main]
+    paths:
+      - "oxford_appearance_audio_v2/anki-e2e/**"
+      - "oxford_appearance_audio_v2/compose.yaml"
+      - ".github/workflows/anki-e2e.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: anki-e2e-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  anki-e2e:
+    name: Upstream Anki Playwright E2E
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out mAnki
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v4
+        with:
+          persist-credentials: false
+
+      - name: Validate Compose configuration
+        working-directory: oxford_appearance_audio_v2
+        run: docker compose config --quiet
+
+      - name: Build upstream Anki E2E image
+        working-directory: oxford_appearance_audio_v2
+        run: docker compose --profile anki-e2e build anki-e2e
+
+      - name: Run upstream Anki E2E
+        working-directory: oxford_appearance_audio_v2
+        run: docker compose --profile anki-e2e run --rm anki-e2e
+
+      - name: Upload Playwright reports and traces
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
+        with:
+          name: anki-native-e2e-results
+          path: oxford_appearance_audio_v2/anki-e2e/artifacts/
+          if-no-files-found: ignore
+          retention-days: 14
