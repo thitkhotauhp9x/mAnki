@@ -1,0 +1,70 @@
+name: Oxford Word List DOM Probe
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/oxford-wordlist-dom-probe.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-wordlist-dom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Inspect Oxford Animal behaviour word rows
+        run: |
+          python - <<'PY'
+          import requests
+          from bs4 import BeautifulSoup
+
+          url = "https://www.oxfordlearnersdictionaries.com/topic/animals?sublist=animal_behaviour_t"
+          response = requests.get(
+              url,
+              timeout=30,
+              headers={"User-Agent": "mAnki-OxfordWordListProbe/0.1 (educational; low-rate)"},
+          )
+          response.raise_for_status()
+          soup = BeautifulSoup(response.text, "html.parser")
+          print(f"HTTP_STATUS={response.status_code}")
+          print(f"HTML_BYTES={len(response.content)}")
+          print(f"PAGE_TITLE={soup.title.get_text(' ', strip=True) if soup.title else None!r}")
+
+          selectors = [
+              '[href*="/definition/english/baa"]',
+              '[href*="/definition/english/bark"]',
+              'audio',
+              'source[src]',
+              'button',
+              '[onclick]',
+              '[data-src]',
+              '[data-audio]',
+              '[class*="sound"]',
+              '[class*="pron"]',
+          ]
+          for selector in selectors:
+              nodes = soup.select(selector)
+              print(f"SELECTOR {selector!r}: {len(nodes)}")
+              for node in nodes[:12]:
+                  print("NODE", str(node)[:2400])
+
+          for word in ("baa_1", "baa_2", "bark_1", "bark_2"):
+              link = soup.select_one(f'a[href*="/definition/english/{word}"]')
+              print(f"\nWORD_ENTRY {word}: {'FOUND' if link else 'MISSING'}")
+              if not link:
+                  continue
+              node = link
+              for depth in range(1, 7):
+                  node = node.parent
+                  if node is None:
+                      break
+                  print(f"ANCESTOR[{depth}] {str(node)[:5000]}")
+
+          print("\nSCRIPT_SOURCES")
+          for script in soup.select("script[src]"):
+              print(script.get("src"))
+          PY
