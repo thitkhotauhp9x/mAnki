@@ -7,6 +7,8 @@ on:
       - "v*.*.*"
     paths:
       - "oxford_appearance_audio_v2/**"
+      - "docs/**"
+      - "README.md"
       - ".github/workflows/**"
       - ".github/dependabot.yml"
   pull_request:
