@@ -2,9 +2,22 @@
 
 ![CI](https://github.com/thitkhotauhp9x/mAnki/actions/workflows/ci.yml/badge.svg)
 
-Project documentation has been consolidated under **[docs/](docs/)**. Static quality gates cover JavaScript, CSS, HTML, Dockerfile, GitHub Actions and Markdown.
+mAnki provides Oxford Appearance vocabulary cards with UK/US pronunciation and playback-speed controls for Anki.
 
-## Documentation
+## Use with Anki
+
+**New users:** start with the [Anki Desktop installation and usage guide](docs/ANKI-USER-GUIDE.md). It explains how to build and install the card templates, import the 508-note CSV, configure audio playback, and sync to mobile.
+
+Quick outline:
+
+1. Build the generated templates in `oxford_appearance_audio_v2/dist/`.
+2. Create a dedicated Anki Note Type with `Front` and `Back` fields.
+3. Install the generated Front Template, Back Template and Styling.
+4. Import `oxford_appearance_anki.csv` with HTML enabled.
+
+## Developer documentation
+
+Project development and CI/CD documentation is under **[docs/](docs/)**.
 
 - [Repository overview, quick start and CI/CD](docs/README.md)
 - [Oxford Appearance Audio V2 developer guide](docs/oxford_appearance_audio_v2/README.md)
@@ -16,6 +29,4 @@ Project documentation has been consolidated under **[docs/](docs/)**. Static qua
 
 ## Source and data
 
-Application code, automated tests, Anki templates, Docker build files and the 508-note CSV remain in `oxford_appearance_audio_v2/`.
-
-Start with the [repository overview](docs/README.md).
+Application code, automated tests, Anki templates, Docker build files and the 508-note CSV are in `oxford_appearance_audio_v2/`.
