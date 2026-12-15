@@ -1,0 +1,293 @@
+/* OXFORD APPEARANCE — V4
+   Compatibility selectors support both current .pronunciation markup
+   and legacy note markup. Keep Front/Back fields unchanged.
+*/
+.card {
+  box-sizing: border-box !important;
+  margin: 0 !important;
+  padding: 20px !important;
+  background: #eef2f6 !important;
+  color: #202d3d !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif !important;
+  font-size: 18px !important;
+  line-height: 1.5 !important;
+  text-align: left !important;
+}
+.ox-card, .ox-card * { box-sizing: border-box; }
+.ox-card {
+  width: 100%; max-width: 1120px; margin: 0 auto; padding: 34px 48px 28px;
+  overflow: hidden; background: #fff; border: 1px solid #e1e7ed;
+  border-top: 5px solid #173b55; border-radius: 10px;
+  box-shadow: 0 12px 34px rgba(22,45,70,.07);
+}
+.ox-header {
+  display:flex; align-items:center; gap:13px; min-height:48px;
+  padding:0 0 20px; border-bottom:1px solid #e4e9ee; color:#173b55;
+}
+.ox-brand-mark {
+  display:inline-flex; flex:0 0 34px; width:34px; height:34px;
+  align-items:center; justify-content:center; border:2px solid #173b55;
+  border-radius:50%; font:700 18px Georgia,serif;
+}
+.ox-brand-name {font-size:13px;font-weight:850;letter-spacing:.17em}
+.ox-topic {margin-left:auto;color:#7a8796;font-size:11px;font-weight:850;letter-spacing:.15em;white-space:nowrap}
+.ox-content {display:block!important;min-height:0!important;padding:28px 0 0!important}
+
+/* Word always occupies the first content position. */
+.ox-content .vocab-front .word,
+.ox-content .word {
+  display:block!important; visibility:visible!important; opacity:1!important;
+  position:static!important; float:none!important; clear:both!important;
+  width:auto!important; height:auto!important; max-height:none!important;
+  overflow:visible!important; margin:0 0 24px!important; padding:0!important;
+  color:#173b55!important; font:700 clamp(40px,5.5vw,64px)/1.08 Georgia,"Times New Roman",serif!important;
+  letter-spacing:-.035em!important; text-transform:none!important; overflow-wrap:anywhere!important;
+}
+
+/* Deterministic two-column audio layout: fixed label column + player column.
+   Grid alignment is more reliable than inline/baseline alignment of native audio controls. */
+.ox-content .pronunciation-list {
+  display:grid!important; grid-template-columns:minmax(0,1fr)!important;
+  row-gap:10px!important; align-items:stretch!important;
+  width:100%!important; max-width:690px!important; margin:0 0 25px!important; padding:0!important;
+}
+.ox-content .pronunciation {
+  display:grid!important;
+  grid-template-columns:66px minmax(0, 1fr)!important;
+  grid-template-rows:52px!important;
+  align-items:center!important;
+  column-gap:14px!important;
+  width:100%!important; min-width:0!important; min-height:52px!important;
+  margin:0!important; padding:0!important;
+  background:transparent!important; border:0!important; border-radius:0!important;
+}
+.ox-content .pron-label {
+  display:flex!important; align-items:center!important; justify-content:flex-start!important;
+  align-self:stretch!important; height:52px!important; min-height:52px!important;
+  width:66px!important; min-width:66px!important; margin:0!important; padding:0!important;
+  color:#294c70!important; font:850 15px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif!important;
+  vertical-align:middle!important; transform:none!important;
+}
+.ox-content .pronunciation audio {
+  display:block!important; align-self:center!important; justify-self:stretch!important;
+  width:100%!important; max-width:540px!important; min-width:0!important;
+  height:42px!important; min-height:42px!important; max-height:42px!important;
+  margin:0!important; padding:0!important; vertical-align:middle!important;
+}
+
+/* Legacy label/audio patterns: align them consistently if older notes remain. */
+.ox-content .audio-row,
+.ox-content .pronunciation-row,
+.ox-content .audio-item {
+  display:grid!important; grid-template-columns:66px minmax(0,1fr)!important;
+  align-items:center!important; column-gap:14px!important; min-height:52px!important;
+}
+.ox-content .audio-row audio,
+.ox-content .pronunciation-row audio,
+.ox-content .audio-item audio {
+  display:block!important; width:100%!important; max-width:540px!important;
+  height:42px!important; min-height:42px!important; max-height:42px!important; margin:0!important;
+}
+.ox-content .audio-label,
+.ox-content .pronunciation-label,
+.ox-content .audio-row .label {
+  display:flex!important; align-items:center!important; height:52px!important;
+  margin:0!important; padding:0!important; line-height:1.2!important;
+}
+
+/* Metadata compatibility: current badges and older textual labels. */
+.ox-content .metadata {display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:8px!important;margin:0 0 14px!important}
+.ox-content .tag {display:inline-flex!important;align-items:center!important;min-height:27px!important;padding:3px 11px!important;border-radius:5px!important;font-size:11px!important;font-weight:850!important;letter-spacing:.05em!important;text-transform:uppercase!important}
+.ox-content .tag.pos {color:#46566a!important;background:#edf1f5!important}
+.ox-content .tag.cefr {color:#fff!important;background:#294c70!important}
+.ox-content .dictionary-link {margin:0!important;font-size:14px!important}
+.ox-content .dictionary-link a {color:#1765b5!important;text-decoration:none!important;border-bottom:1px solid #b9cde1}
+.ox-content .metadata p, .ox-content .metadata div {margin:0!important}
+.ox-content .legacy-meta, .ox-content .word-class, .ox-content .cefr-level {margin:0 0 7px!important}
+.ox-footer {margin-top:28px!important;padding-top:15px!important;border-top:1px solid #e4e9ee!important;color:#929dab!important;font-size:10px!important;font-weight:850!important;letter-spacing:.14em!important}
+.ox-footer span {padding:0 5px;color:#b58b50}
+.ox-answer-divider {display:flex;align-items:center;gap:14px;margin:25px 0 18px;color:#a17a43;font-size:10px;font-weight:850;letter-spacing:.18em}
+.ox-answer-divider:before,.ox-answer-divider:after {content:"";height:1px;flex:1;background:#e4e9ee}
+.ox-back-content .vocab-back {display:block;padding:22px 24px;background:#f6f8fa;border-left:3px solid #b58b50}
+.ox-back-content .section-label {margin-bottom:10px;color:#7d8998;font-size:10px;font-weight:850;letter-spacing:.15em}
+.ox-back-content .meaning {color:#202d3d;font:500 clamp(22px,3.5vw,30px)/1.45 Georgia,"Times New Roman",serif}
+.ox-back-content .category {margin-top:13px;color:#7d8998;font-size:12px}
+
+.nightMode.card {background:#111a27!important;color:#e8edf4!important}
+.nightMode .ox-card {background:#192638;border-color:#2b3b50;border-top-color:#6d91b3}
+.nightMode .ox-header {color:#dce8f7;border-color:#3c5069}
+.nightMode .ox-brand-mark {color:#dce8f7;border-color:#3c5069}
+.nightMode .ox-topic,.nightMode .ox-footer {color:#9eafc3!important}
+.nightMode .ox-content .word {color:#e5edf8!important}
+.nightMode .ox-content .pron-label {color:#c3d5eb!important}
+.nightMode .ox-content .tag.pos {color:#dce5f0!important;background:#304158!important}
+.nightMode .ox-content .tag.cefr {color:#17283e!important;background:#b7cce5!important}
+.nightMode .ox-back-content .vocab-back {background:#223248}
+.nightMode .ox-back-content .meaning {color:#edf2f8}
+
+@media(max-width:640px) {
+  .card {padding:8px!important;font-size:16px!important}
+  .ox-card {padding:22px 18px 20px;border-radius:7px}
+  .ox-header {gap:8px;padding-bottom:15px}
+  .ox-brand-mark {flex-basis:27px;width:27px;height:27px;font-size:14px}
+  .ox-brand-name {font-size:10px;letter-spacing:.11em}
+  .ox-topic {font-size:8px;letter-spacing:.08em}
+  .ox-content {padding-top:22px!important}
+  .ox-content .word {margin-bottom:20px!important;font-size:clamp(34px,10vw,46px)!important}
+  .ox-content .pronunciation-list {max-width:100%!important;row-gap:8px!important}
+  .ox-content .pronunciation {grid-template-columns:54px minmax(0,1fr)!important;grid-template-rows:48px!important;min-height:48px!important;column-gap:9px!important}
+  .ox-content .pron-label {width:54px!important;min-width:54px!important;height:48px!important;min-height:48px!important;font-size:12px!important}
+  .ox-content .pronunciation audio {height:40px!important;min-height:40px!important;max-height:40px!important}
+  .ox-footer {margin-top:22px!important;font-size:9px!important}
+  .ox-back-content .vocab-back {padding:18px 16px}
+}
+
+
+
+/* Playback speed controls */
+.ox-content .pronunciation {
+  grid-template-columns: 66px minmax(0, 1fr) !important;
+}
+.ox-content .ox-audio-stack {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+.ox-content .ox-audio-stack audio {
+  display: block !important;
+  width: 100% !important;
+  max-width: 540px !important;
+  min-width: 0 !important;
+  height: 38px !important;
+  margin: 0 !important;
+}
+.ox-content .ox-speed-controls {
+  display: flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.ox-content .ox-speed-button {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 39px !important;
+  height: 23px !important;
+  margin: 0 !important;
+  padding: 2px 8px !important;
+  border: 1px solid #d7e0e8 !important;
+  border-radius: 5px !important;
+  background: #f4f7fa !important;
+  color: #52677d !important;
+  font: 700 11px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif !important;
+  cursor: pointer !important;
+}
+.ox-content .ox-speed-button.is-active {
+  border-color: #294c70 !important;
+  background: #294c70 !important;
+  color: #fff !important;
+}
+.nightMode .ox-content .ox-speed-button {
+  border-color: #43566e !important;
+  background: #26384e !important;
+  color: #dce7f4 !important;
+}
+.nightMode .ox-content .ox-speed-button.is-active {
+  border-color: #b7cce5 !important;
+  background: #b7cce5 !important;
+  color: #17283e !important;
+}
+@media(max-width:640px) {
+  .ox-content .pronunciation {
+    grid-template-columns: 54px minmax(0,1fr) !important;
+  }
+  .ox-content .ox-audio-stack audio {
+    height: 36px !important;
+  }
+  .ox-content .ox-speed-button {
+    min-width: 36px !important;
+    height: 22px !important;
+    font-size: 10px !important;
+  }
+}
+
+
+/* V6 — speed controls are injected immediately after every audio element. */
+.ox-content .pronunciation {
+  display: grid !important;
+  grid-template-columns: 66px minmax(0, 1fr) !important;
+  grid-template-rows: auto !important;
+  align-items: center !important;
+  column-gap: 14px !important;
+  row-gap: 5px !important;
+  min-height: 0 !important;
+}
+.ox-content .pronunciation > audio {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+  display: block !important;
+  width: 100% !important;
+  max-width: 540px !important;
+  min-width: 0 !important;
+  height: 40px !important;
+  margin: 0 !important;
+}
+.ox-content .pronunciation > .ox-speed-controls {
+  grid-column: 2 !important;
+  grid-row: 2 !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 6px !important;
+  min-height: 26px !important;
+  margin: 0 0 5px !important;
+  padding: 0 !important;
+}
+.ox-content .ox-speed-button {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 42px !important;
+  height: 25px !important;
+  margin: 0 !important;
+  padding: 2px 9px !important;
+  border: 1px solid #cbd6e1 !important;
+  border-radius: 6px !important;
+  background: #f2f5f8 !important;
+  color: #29445f !important;
+  font: 750 11px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif !important;
+  cursor: pointer !important;
+}
+.ox-content .ox-speed-button.is-active {
+  border-color: #294c70 !important;
+  background: #294c70 !important;
+  color: #fff !important;
+}
+.nightMode .ox-content .ox-speed-button {
+  border-color: #52657b !important;
+  background: #26384e !important;
+  color: #e2ebf5 !important;
+}
+.nightMode .ox-content .ox-speed-button.is-active {
+  border-color: #b7cce5 !important;
+  background: #b7cce5 !important;
+  color: #17283e !important;
+}
+@media(max-width:640px) {
+  .ox-content .pronunciation {
+    grid-template-columns: 54px minmax(0,1fr) !important;
+    column-gap: 9px !important;
+  }
+  .ox-content .pronunciation > audio { height: 38px !important; }
+  .ox-content .ox-speed-button { min-width: 38px !important; height: 23px !important; font-size: 10px !important; }
+}
