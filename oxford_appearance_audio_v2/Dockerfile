@@ -11,8 +11,8 @@ ENV NODE_ENV=development \
 WORKDIR /workspace/oxford_appearance_audio_v2
 
 # Install dependencies separately to improve Docker layer caching.
-COPY package.json ./
-RUN npm install --include=dev --no-audit --no-fund
+COPY package.json package-lock.json ./
+RUN npm ci --include=dev --no-audit --no-fund
 
 # Source is bind-mounted by Compose during development/test; COPY also makes
 # the image usable without a bind mount.
