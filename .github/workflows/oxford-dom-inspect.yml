@@ -1,0 +1,44 @@
+name: Oxford DOM Inspection
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/oxford-dom-inspect.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-animals-page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install parser dependencies
+        run: python -m pip install -r tools/oxford-topic-catalog/requirements.txt
+      - name: Inspect Oxford Topic DOM grouping
+        run: |
+          python - <<'PY'
+          import requests
+          from bs4 import BeautifulSoup
+
+          url = "https://www.oxfordlearnersdictionaries.com/topic/category/animals_1"
+          response = requests.get(url, timeout=30, headers={"User-Agent": "mAnki-OxfordTopicCatalog/0.2 educational"})
+          response.raise_for_status()
+          soup = BeautifulSoup(response.text, "html.parser")
+          anchors = soup.select('a[href*="sublist="]')
+          print(f"HTTP_STATUS={response.status_code}; SUBLIST_ANCHORS={len(anchors)}")
+          for index, anchor in enumerate(anchors[:18], 1):
+              print(f"\\nANCHOR {index}: text={anchor.get_text(' ', strip=True)!r}; href={anchor.get('href')!r}")
+              node = anchor
+              for depth in range(1, 7):
+                  node = node.parent
+                  if node is None:
+                      break
+                  classes = " ".join(node.get("class", [])) if hasattr(node, "get") else ""
+                  ident = node.get("id", "") if hasattr(node, "get") else ""
+                  text = " ".join(node.get_text(" ", strip=True).split())[:180] if hasattr(node, "get_text") else ""
+                  print(f"  PARENT[{depth}] tag={getattr(node, 'name', None)} class={classes!r} id={ident!r} text={text!r}")
+          PY
