@@ -31,6 +31,29 @@ jobs:
         run: python -m py_compile tools/oxford-topic-catalog/build_catalog.py
       - name: Run parser tests
         run: python -m unittest discover -s tools/oxford-topic-catalog/tests -v
+      - name: Inspect Oxford category grouping on a Topic page
+        run: |
+          python - <<'PY'
+          import requests
+          from bs4 import BeautifulSoup
+          url = "https://www.oxfordlearnersdictionaries.com/topic/category/animals_1"
+          response = requests.get(url, timeout=30, headers={"User-Agent": "mAnki-OxfordTopicCatalog/0.2 educational"})
+          response.raise_for_status()
+          soup = BeautifulSoup(response.text, "html.parser")
+          anchors = soup.select('a[href*="sublist="]')
+          print(f"HTTP_STATUS={response.status_code}; SUBLIST_ANCHORS={len(anchors)}")
+          for index, anchor in enumerate(anchors[:12], 1):
+              print(f"\\nANCHOR {index}: text={anchor.get_text(' ', strip=True)!r}; href={anchor.get('href')!r}")
+              node = anchor
+              for depth in range(1, 7):
+                  node = node.parent
+                  if node is None:
+                      break
+                  classes = " ".join(node.get("class", [])) if hasattr(node, "get") else ""
+                  ident = node.get("id", "") if hasattr(node, "get") else ""
+                  text = " ".join(node.get_text(" ", strip=True).split())[:160] if hasattr(node, "get_text") else ""
+                  print(f"  PARENT[{depth}] tag={getattr(node, 'name', None)} class={classes!r} id={ident!r} text={text!r}")
+          PY
       - name: Validate Compose configuration
         run: docker compose -f tools/oxford-topic-catalog/compose.yaml config --quiet
       - name: Build extractor image
