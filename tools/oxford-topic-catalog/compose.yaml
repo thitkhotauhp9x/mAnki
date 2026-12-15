@@ -1,0 +1,10 @@
+services:
+  oxford-catalog:
+    build:
+      context: ../..
+      dockerfile: tools/oxford-topic-catalog/Dockerfile
+    image: manki-oxford-topic-catalog:local
+    working_dir: /workspace
+    volumes:
+      - ../../data/oxford-topics:/workspace/data/oxford-topics
+    init: true
