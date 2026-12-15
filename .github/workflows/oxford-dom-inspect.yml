@@ -28,17 +28,17 @@ jobs:
           response = requests.get(url, timeout=30, headers={"User-Agent": "mAnki-OxfordTopicCatalog/0.2 educational"})
           response.raise_for_status()
           soup = BeautifulSoup(response.text, "html.parser")
-          anchors = soup.select('a[href*="sublist="]')
-          print(f"HTTP_STATUS={response.status_code}; SUBLIST_ANCHORS={len(anchors)}")
-          for index, anchor in enumerate(anchors[:18], 1):
-              print(f"\\nANCHOR {index}: text={anchor.get_text(' ', strip=True)!r}; href={anchor.get('href')!r}")
-              node = anchor
-              for depth in range(1, 7):
-                  node = node.parent
-                  if node is None:
-                      break
-                  classes = " ".join(node.get("class", [])) if hasattr(node, "get") else ""
-                  ident = node.get("id", "") if hasattr(node, "get") else ""
-                  text = " ".join(node.get_text(" ", strip=True).split())[:180] if hasattr(node, "get_text") else ""
-                  print(f"  PARENT[{depth}] tag={getattr(node, 'name', None)} class={classes!r} id={ident!r} text={text!r}")
+          boxes = soup.select("div.topic_list div.topic-box.topic-box-secondary")
+          print(f"HTTP_STATUS={response.status_code}; CATEGORY_BOXES={len(boxes)}")
+          for i, box in enumerate(boxes, 1):
+              heading = box.find(["h2", "h3", "h4"])
+              anchors = box.select('a[href*="sublist="]')
+              print(f"\\nCATEGORY_BOX {i}")
+              print(f"HEADING_TAG={heading.name if heading else None}; HEADING_TEXT={heading.get_text(' ', strip=True) if heading else None!r}")
+              print(f"SUBLIST_COUNT={len(anchors)}")
+              for a in box.select("a[href]"):
+                  print(f"LINK text={a.get_text(' ', strip=True)!r} href={a.get('href')!r} classes={a.get('class')!r}")
+              print("BOX_HTML_START")
+              print(str(box)[:2400])
+              print("BOX_HTML_END")
           PY
