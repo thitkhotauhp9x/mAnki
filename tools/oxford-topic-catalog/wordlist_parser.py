@@ -22,14 +22,21 @@ def parse_wordlist_html(html: str, sublist_id: str, word_list: dict | None = Non
         link = row.select_one('a[href*="/definition/english/"]')
         if link is None:
             continue
-        uk = row.select_one(".sound.pron-uk[data-src-mp3]")
-        us = row.select_one(".sound.pron-us[data-src-mp3]")
+        uk_node = row.select_one(".sound.pron-uk")
+        us_node = row.select_one(".sound.pron-us")
         cefr = row.select_one(".belong-to")
         pos = row.select_one(".pos")
 
         def audio_url(node, attr):
             value = node.get(attr) if node else None
             return urljoin(BASE_URL + "/", value) if value else None
+
+        def audio_status(node):
+            if node is None:
+                return "not_provided"
+            if not (node.get("data-src-mp3") or node.get("data-src-ogg")):
+                return "extraction_failed"
+            return "available"
 
         results.append({
             "topic": (word_list or {}).get("topic"),
@@ -41,10 +48,12 @@ def parse_wordlist_html(html: str, sublist_id: str, word_list: dict | None = Non
             "word_url": urljoin(BASE_URL + "/", link.get("href", "")),
             "part_of_speech": pos.get_text(" ", strip=True) if pos else None,
             "cefr_level": cefr.get_text(" ", strip=True).upper() if cefr else None,
-            "audio_uk_mp3": audio_url(uk, "data-src-mp3"),
-            "audio_uk_ogg": audio_url(uk, "data-src-ogg"),
-            "audio_us_mp3": audio_url(us, "data-src-mp3"),
-            "audio_us_ogg": audio_url(us, "data-src-ogg"),
+            "audio_uk_mp3": audio_url(uk_node, "data-src-mp3"),
+            "audio_uk_ogg": audio_url(uk_node, "data-src-ogg"),
+            "audio_us_mp3": audio_url(us_node, "data-src-mp3"),
+            "audio_us_ogg": audio_url(us_node, "data-src-ogg"),
+            "audio_uk_status": audio_status(uk_node),
+            "audio_us_status": audio_status(us_node),
             "source_row_id": row.get("id") or f"{sublist_id}:{index}",
         })
     return results
