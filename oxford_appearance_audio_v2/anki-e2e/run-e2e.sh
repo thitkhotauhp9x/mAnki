@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+cd /opt/anki
+
+echo "==> Building upstream Anki (pinned release 26.11)"
+just build
+
+echo "==> Installing Chromium system dependencies"
+./ninja node_modules
+NODE_BIN="./out/extracted/node/bin/node"
+PLAYWRIGHT_CLI="./out/node_modules/playwright/cli.js"
+test -x "$NODE_BIN"
+test -f "$PLAYWRIGHT_CLI"
+"$NODE_BIN" "$PLAYWRIGHT_CLI" install-deps chromium
+
+echo "==> Running official Anki Playwright E2E suite"
+set +e
+just test-e2e
+test_status=$?
+set -e
+
+mkdir -p /artifacts
+for report in out/e2e-report out/e2e-results; do
+  if [ -d "$report" ]; then
+    cp -a "$report" /artifacts/
+  fi
+done
+
+if [ "$test_status" -eq 0 ]; then
+  echo "PASS: official Anki E2E suite"
+else
+  echo "FAIL: official Anki E2E suite (exit $test_status)"
+fi
+
+exit "$test_status"
