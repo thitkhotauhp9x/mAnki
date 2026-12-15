@@ -11,6 +11,8 @@ ENV CI=1 \
     PYTHONUNBUFFERED=1 \
     UV_PYTHON=3.13 \
     UV_BINARY=/usr/local/bin/uv \
+    UV_PYTHON_INSTALL_DIR=/opt/uv/python \
+    UV_CACHE_DIR=/opt/uv/cache \
     PATH=/root/.cargo/bin:/root/.local/bin:${PATH}
 
 RUN apt-get update && apt-get install --yes --no-install-recommends \
@@ -31,7 +33,9 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y \
     && curl -LsSf "https://astral.sh/uv/${UV_VERSION}/install.sh" | sh \
     && install -m 0755 /root/.local/bin/uv /usr/local/bin/uv
 
-RUN useradd --create-home --uid 10001 --shell /bin/bash anki
+RUN useradd --create-home --uid 10001 --shell /bin/bash anki \
+    && mkdir -p /opt/uv/python /opt/uv/cache \
+    && chown -R anki:anki /opt/uv
 
 WORKDIR /opt/anki
 RUN git clone --depth 1 --branch "${ANKI_REF}" https://github.com/ankitects/anki.git . \
@@ -39,7 +43,7 @@ RUN git clone --depth 1 --branch "${ANKI_REF}" https://github.com/ankitects/anki
     && cargo install just --locked \
     && install -m 0755 /root/.cargo/bin/just /usr/local/bin/just \
     && ./tools/install-n2 \
-    && uv python install 3.13 --default
+    && UV_PYTHON_INSTALL_DIR=/opt/uv/python uv python install 3.13 --default
 
 COPY --chmod=0755 run-e2e.sh /usr/local/bin/run-e2e
 
