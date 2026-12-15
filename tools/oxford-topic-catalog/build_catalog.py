@@ -18,8 +18,8 @@ INDEX = BASE + "/topic/"
 
 
 def clean(value):
-    value = re.sub(r"\\s+", " ", value or "").strip()
-    return re.sub(r"\\s*\\(\\s*see all\\s*\\)\\s*$", "", value, flags=re.I)
+    value = re.sub(r"\s+", " ", value or "").strip()
+    return re.sub(r"\s*\(\s*see all\s*\)\s*$, "", value, flags=re.I)
 
 
 def parse_index(html):
