@@ -17,8 +17,8 @@ BASE = "https://www.oxfordlearnersdictionaries.com"
 INDEX = BASE + "/topic/"
 
 def clean(value):
-    value = re.sub(r"\\s+", " ", value or "").strip()
-    return re.sub(r"\\s*\\(\\s*see all\\s*\\)\\s*$", "", value, flags=re.I)
+    value = re.sub(r"\s+", " ", value or "").strip()
+    return re.sub(r"\s*\(\s*see all\s*\)\s*$", "", value, flags=re.I)
 
 def parse_index(html):
     soup = BeautifulSoup(html, "html.parser")
@@ -88,7 +88,7 @@ def main():
     records.sort(key=lambda x: (x["topic"].casefold(), x["word_list"].casefold()))
     payload = {"schema_version":"1.0.0", "generated_at":datetime.now(timezone.utc).isoformat(),
                "source_index":INDEX, "topic_count":len(topics), "word_list_count":len(records), "records":records}
-    (args.output_dir/"oxford_topic_wordlists.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2)+"\\n", encoding="utf-8")
+    (args.output_dir/"oxford_topic_wordlists.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     fields = ["topic","category","word_list","url","sublist_id","topic_url","extraction_status","http_status","verification_status"]
     with (args.output_dir/"oxford_topic_wordlists.csv").open("w", encoding="utf-8-sig", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fields)
@@ -102,7 +102,7 @@ def main():
               "reachable_count":sum(x["verification_status"]=="reachable" for x in records),
               "unreachable_count":sum(x["verification_status"]=="unreachable" for x in records),
               "not_checked_count":sum(x["verification_status"]=="not_checked" for x in records)}
-    (args.output_dir/"oxford_topic_catalog_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2)+"\\n", encoding="utf-8")
+    (args.output_dir/"oxford_topic_catalog_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
 if __name__ == "__main__":
