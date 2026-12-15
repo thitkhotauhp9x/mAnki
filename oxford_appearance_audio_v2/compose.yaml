@@ -5,7 +5,7 @@ x-app: &app
     context: .
     dockerfile: Dockerfile
   image: oxford-appearance-audio:dev
-  working_dir: /workspace
+  working_dir: /workspace/oxford_appearance_audio_v2
   init: true
   shm_size: "1gb"
   environment:
@@ -13,10 +13,10 @@ x-app: &app
     NODE_ENV: development
     PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
   volumes:
-    # Mount the project once. Do not mount coverage/dist as nested bind mounts:
-    # Vitest clears its coverage output directory before writing new reports.
-    - .:/workspace
-    - node_modules:/workspace/node_modules
+    # Mount the repository so lint commands can inspect root README and docs.
+    # Keep node_modules in a dedicated volume to avoid host/container conflicts.
+    - ..:/workspace
+    - node_modules:/workspace/oxford_appearance_audio_v2/node_modules
 
 services:
   unit:

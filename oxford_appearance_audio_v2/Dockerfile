@@ -8,19 +8,19 @@ ENV NODE_ENV=development \
     npm_config_audit=false \
     npm_config_fund=false
 
-WORKDIR /workspace
+WORKDIR /workspace/oxford_appearance_audio_v2
 
 # Install dependencies separately to improve Docker layer caching.
-COPY package.json ./
-RUN npm install --include=dev --no-audit --no-fund
+COPY package.json package-lock.json ./
+RUN npm ci --include=dev --no-audit --no-fund
 
 # Source is bind-mounted by Compose during development/test; COPY also makes
 # the image usable without a bind mount.
 COPY . .
 
 # Prepare directories used by bind mounts and switch to the non-root Playwright user.
-RUN mkdir -p /workspace/coverage /workspace/dist \
-    && chown -R pwuser:pwuser /workspace
+RUN mkdir -p coverage dist \
+    && chown -R pwuser:pwuser /workspace/oxford_appearance_audio_v2
 USER pwuser
 
 CMD ["npm", "run", "test"]
