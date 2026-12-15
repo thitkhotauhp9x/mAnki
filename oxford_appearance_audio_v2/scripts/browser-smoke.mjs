@@ -103,7 +103,7 @@ try {
     );
 
     await page.setViewportSize({ width: 390, height: 844 });
-    assert.equal(await page.locator('.ox-speed-button').first.isVisible(), true);
+    assert.equal(await page.locator('.ox-speed-button').first().isVisible(), true);
 
     console.log(`PASS ${testCase.name}: hook, controls, playbackRate, independence, idempotence, mobile`);
     await page.close();
