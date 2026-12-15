@@ -18,33 +18,29 @@
 
 Field order is intentional. `SourceRowID` must remain first for safe import matching.
 
-| Order | Anki field | Source field | Required | Notes |
-|---:|---|---|---|---|
-| 1 | `SourceRowID` | `source_row_id` | Yes | Stable unique identity; hidden from card face |
-| 2 | `Word` | `word` | Yes | Vocabulary headword |
-| 3 | `PartOfSpeech` | `part_of_speech` | No | Null when absent |
-| 4 | `PartOfSpeechStatus` | `part_of_speech_status` | Yes | `provided` / `not_provided_in_wordlist` |
-| 5 | `CEFR` | `cefr_level` | Yes | A1–C2 |
-| 6 | `Meaning` | — | No | Reserved; source has no definition |
-| 7 | `Example` | — | No | Reserved; source has no example |
-| 8 | `AudioUKMP3` | `audio_uk_mp3` | No | Raw URL or empty |
-| 9 | `AudioUKOGG` | `audio_uk_ogg` | No | Raw URL or empty |
-| 10 | `AudioUSMP3` | `audio_us_mp3` | No | Raw URL or empty |
-| 11 | `AudioUSOGG` | `audio_us_ogg` | No | Raw URL or empty |
-| 12 | `AudioUKStatus` | `audio_uk_status` | Yes | Source status |
-| 13 | `AudioUSStatus` | `audio_us_status` | Yes | Source status |
-| 14 | `Topic` | `topic` | Yes | Original display value |
-| 15 | `Category` | `category` | Yes | Original display value |
-| 16 | `WordList` | `word_list` | Yes | Original Word List name |
-| 17 | `SublistID` | `sublist_id` | Yes | Source sublist identifier |
-| 18 | `WordListURL` | `word_list_url` | Yes | Provenance |
-| 19 | `SourceURL` | `word_url` | Yes | Oxford dictionary entry URL |
+1. **`SourceRowID`** ← `source_row_id` — required; stable unique identity; hidden from card face.
+2. **`Word`** ← `word` — required; vocabulary headword.
+3. **`PartOfSpeech`** ← `part_of_speech` — optional; null when absent.
+4. **`PartOfSpeechStatus`** ← `part_of_speech_status` — required; `provided` or `not_provided_in_wordlist`.
+5. **`CEFR`** ← `cefr_level` — required; A1–C2.
+6. **`Meaning`** — optional reserved field; source has no definition.
+7. **`Example`** — optional reserved field; source has no example.
+8. **`AudioUKMP3`** ← `audio_uk_mp3` — optional; raw URL or empty.
+9. **`AudioUKOGG`** ← `audio_uk_ogg` — optional; raw URL or empty.
+10. **`AudioUSMP3`** ← `audio_us_mp3` — optional; raw URL or empty.
+11. **`AudioUSOGG`** ← `audio_us_ogg` — optional; raw URL or empty.
+12. **`AudioUKStatus`** ← `audio_uk_status` — required; source status.
+13. **`AudioUSStatus`** ← `audio_us_status` — required; source status.
+14. **`Topic`** ← `topic` — required; original display value.
+15. **`Category`** ← `category` — required; original display value.
+16. **`WordList`** ← `word_list` — required; original Word List name.
+17. **`SublistID`** ← `sublist_id` — required; source sublist identifier.
+18. **`WordListURL`** ← `word_list_url` — required; provenance.
+19. **`SourceURL`** ← `word_url` — required; Oxford dictionary entry URL.
 
 ### Import-only column
 
-| Column | Value |
-|---|---|
-| `Tags` | Generated from Topic, Category and CEFR under M3.3 rules; not mapped to a Note field |
+- **`Tags`** — generated from Topic, Category and CEFR under M3.3 rules; not mapped to a Note field.
 
 Example tag set:
 
@@ -57,6 +53,7 @@ Tag normalization must be deterministic and collision-aware. The original Topic/
 ## 3. Card design boundary
 
 M3.2 defines one Note Type with one initial Card template (forward vocabulary review). The data source currently supports:
+
 - Front: `Word`, pronunciation controls, and concise `PartOfSpeech` / `CEFR` context.
 - Back: `Meaning` only when a verified value is later supplied; otherwise show Topic, Category, Word List, and source link without fabricating a definition.
 
@@ -76,13 +73,11 @@ A reverse card is **out of scope** until a reliable meaning/definition field exi
 
 ## 5. Acceptance criteria
 
-| KPI | Acceptance criterion | Evidence |
-|---|---|---|
-| Schema completeness | Every source field has an explicit mapping or documented exclusion | This mapping table + JSON Schema |
-| Identity safety | `SourceRowID` first, non-empty and unique for all 30,731 rows | M3.1 validation report; import preview in M3.5 |
-| Data fidelity | No source values rewritten; nulls remain empty in Anki import | Converter tests in M3.4 |
-| Backward compatibility | No changes to the existing 508 Notes / `Front / Back` Note Type | Separate Note Type and isolated test profile |
-| Import readiness | CSV header/order and special `Tags` column validated against Anki import | M3.4/M3.5 |
+- **Schema completeness:** Every source field has an explicit mapping or documented exclusion. Evidence: this mapping and JSON Schema.
+- **Identity safety:** `SourceRowID` is first, non-empty and unique for all 30,731 rows. Evidence: M3.1 validation report; import preview in M3.5.
+- **Data fidelity:** No source values are rewritten; nulls remain empty in Anki import. Evidence: converter tests in M3.4.
+- **Backward compatibility:** No changes to the existing 508 Notes or `Front / Back` Note Type. Evidence: separate Note Type and isolated test profile.
+- **Import readiness:** CSV header/order and special `Tags` column are validated against Anki import. Evidence: M3.4/M3.5.
 
 ## 6. Explicit non-goals
 
