@@ -1,0 +1,115 @@
+name: Oxford Full Vocabulary Extraction
+
+on:
+  workflow_dispatch:
+    inputs:
+      resume_from_run_id:
+        description: "Optional previous run ID whose oxford-vocabulary-full artifact should be restored"
+        required: false
+        type: string
+      max_lists:
+        description: "0 = all Word Lists (480); use a smaller number only for a controlled test"
+        required: false
+        default: "0"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: oxford-full-vocabulary-extraction
+  cancel-in-progress: false
+
+jobs:
+  extract-all:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: feat/oxford-topic-catalog-toolkit
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright and Chromium
+        run: |
+          python -m pip install -r tools/oxford-topic-catalog/requirements.txt
+          python -m pip install -r tools/oxford-topic-catalog/requirements-playwright.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Restore checkpoint from an earlier run
+        if: inputs.resume_from_run_id != ''
+        uses: actions/download-artifact@v7
+        with:
+          name: oxford-vocabulary-full
+          path: data/oxford-vocabulary
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.resume_from_run_id }}
+
+      - name: Build current Oxford Topic catalog
+        run: python tools/oxford-topic-catalog/build_catalog.py --output-dir data/oxford-topics
+
+      - name: Verify catalog contains all 480 Word Lists
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          payload = json.loads(Path("data/oxford-topics/oxford_topic_wordlists.json").read_text())
+          records = payload if isinstance(payload, list) else payload.get("records", [])
+          valid = [r for r in records if r.get("sublist_id") and r.get("url")]
+          assert len(valid) == 480, f"Expected 480 Word Lists, found {len(valid)}"
+          assert len({r["sublist_id"] for r in valid}) == 480, "Duplicate sublist_id detected"
+          print(f"Catalog verified: {len(valid)} Word Lists")
+          PY
+
+      - name: Extract all Word Lists with checkpointing
+        run: |
+          python tools/oxford-topic-catalog/extract_wordlists.py \
+            --limit "${{ inputs.max_lists }}" \
+            --delay 1 \
+            --timeout 90000 \
+            --retries 3 \
+            --check-audio-sample 100
+
+      - name: Validate complete extraction
+        if: success()
+        run: |
+          python - <<'PY'
+          import csv, json
+          from pathlib import Path
+          root = Path("data/oxford-vocabulary")
+          report = json.loads((root / "extraction_report.json").read_text())
+          data = json.loads((root / "vocabulary.json").read_text())
+          with (root / "vocabulary.csv").open(encoding="utf-8-sig", newline="") as f:
+              rows = list(csv.DictReader(f))
+          assert report["expected_wordlists"] == 480, report
+          assert report["processed_wordlists"] == 480, report
+          assert report["failed_wordlists"] == 0, report
+          assert data["entry_count"] == len(rows) > 0, (data.get("entry_count"), len(rows))
+          assert report["duplicate_word_url_count"] == 0, report
+          assert len(report["processed_sublist_ids"]) == 480, report
+          assert len({r["sublist_id"] for r in report["failed"]}) == 0, report
+          print(json.dumps({
+              "expected_wordlists": report["expected_wordlists"],
+              "processed_wordlists": report["processed_wordlists"],
+              "failed_wordlists": report["failed_wordlists"],
+              "entry_count": data["entry_count"],
+              "duplicate_word_url_count": report["duplicate_word_url_count"],
+              "audio_url_http_checks": len(report["audio_url_checks"]),
+              "audio_status_counts": report["audio_status_counts"],
+              "missing_field_counts": report["missing_field_counts"],
+          }, indent=2))
+          PY
+
+      - name: Upload vocabulary and resumable checkpoint
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: oxford-vocabulary-full
+          path: data/oxford-vocabulary/
+          if-no-files-found: warn
+          retention-days: 30
