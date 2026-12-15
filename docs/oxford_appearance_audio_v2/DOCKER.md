@@ -1,6 +1,13 @@
 # Docker environment
 
+This guide is stored in `docs/oxford_appearance_audio_v2/`. Run every command below from the project source directory at `oxford_appearance_audio_v2/`:
+
+```bash
+cd oxford_appearance_audio_v2
+```
+
 ## Architecture
+
 - `Dockerfile`: official Playwright image with Node.js, Chromium dependencies, and project npm packages.
 - `compose.yaml`: task-oriented services using Compose profiles.
 - `unit`: Vitest.
@@ -12,12 +19,14 @@
 - `dev`: interactive shell.
 
 ## First run
+
 ```bash
 docker compose build
 docker compose --profile verify run --rm verify
 ```
 
 ## Individual commands
+
 ```bash
 docker compose --profile test run --rm unit
 docker compose --profile test run --rm legacy
@@ -28,6 +37,7 @@ docker compose --profile dev run --rm dev
 ```
 
 ## Notes
+
 - The first build requires registry access to pull the Playwright image and install npm dependencies.
 - `node_modules` and npm cache are stored in named Docker volumes.
 - `coverage/` and `dist/` are bind-mounted to the host for inspection.
