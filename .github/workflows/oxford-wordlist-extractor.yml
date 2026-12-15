@@ -40,16 +40,23 @@ jobs:
       - name: Extract first five Word Lists
         run: |
           python tools/oxford-topic-catalog/extract_wordlists.py --limit 5 --delay 1
-      - name: Validate smoke-test outputs
+      - name: Resume extraction to eight Word Lists and check audio URLs
+        run: |
+          python tools/oxford-topic-catalog/extract_wordlists.py --limit 8 --delay 1 --check-audio-sample 10
+      - name: Validate smoke-test and resume outputs
         run: |
           python - <<'PY'
           import json
           from pathlib import Path
           data = json.loads(Path("data/oxford-vocabulary/vocabulary.json").read_text())
           report = json.loads(Path("data/oxford-vocabulary/extraction_report.json").read_text())
-          assert report["processed_wordlists"] == 5, report
+          checkpoint = json.loads(Path("data/oxford-vocabulary/checkpoint.json").read_text())
+          assert report["processed_wordlists"] == 8, report
           assert report["failed_wordlists"] == 0, report
           assert data["entry_count"] > 0, data
+          assert len(checkpoint["processed_sublist_ids"]) == 8, checkpoint
+          assert report["audio_urls_checked_for_http_or_playback"] is True, report
+          assert len(report["audio_url_checks"]) > 0, report
           print(json.dumps(report, indent=2))
           PY
       - uses: actions/upload-artifact@v6
