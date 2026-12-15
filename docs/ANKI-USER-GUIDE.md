@@ -69,16 +69,22 @@ Không dán CSS vào Front/Back Template. Ba tệp phải được đặt đúng
 
 ## 5. Import bộ dữ liệu CSV
 
-1. Trong Anki Desktop, chọn **File → Import** và mở `oxford_appearance_audio.csv` (tên file thực tế trong repository là `oxford_appearance_anki.csv`).
-2. Chọn Deck đích, ví dụ `Oxford Appearance`.
-3. Chọn Note Type `mAnki – Oxford Appearance`.
-4. Ánh xạ cột thứ nhất vào trường `Front`, cột thứ hai vào `Back`.
-5. Bật **Allow HTML in fields**. Đây là điều kiện bắt buộc để Anki diễn giải HTML trong dữ liệu thay vì hiển thị nguyên mã HTML.
-6. Kiểm tra phần preview trước khi xác nhận import:
+1. Tạo một bản nhập không có dòng tiêu đề để Anki không biến `Front,Back` thành một ghi chú. Từ thư mục `oxford_appearance_audio_v2/`, chạy lệnh sau (giữ nguyên CSV gốc):
+
+   ```bash
+   tail -n +2 oxford_appearance_anki.csv > /tmp/manki-import.csv
+   ```
+
+2. Trong Anki Desktop, chọn **File → Import** và mở `/tmp/manki-import.csv`.
+3. Chọn Deck đích, ví dụ `Oxford Appearance`.
+4. Chọn Note Type `mAnki – Oxford Appearance`.
+5. Ánh xạ cột thứ nhất vào trường `Front`, cột thứ hai vào `Back`.
+6. Bật **Allow HTML in fields**. Đây là điều kiện bắt buộc để Anki diễn giải HTML trong dữ liệu thay vì hiển thị nguyên mã HTML.
+7. Kiểm tra phần preview trước khi xác nhận import:
    - Nội dung Front phải bắt đầu bằng từ vựng (ví dụ `acne`), không phải một ghi chú có chữ `Front`.
    - Back phải hiển thị nghĩa tiếng Việt.
    - Số ghi chú dự kiến là 508.
-7. Nếu preview đang coi dòng tiêu đề `Front,Back` là một ghi chú, hãy bật tùy chọn bỏ qua dòng đầu/nhận diện tiêu đề nếu phiên bản Anki cung cấp; nếu không, dừng import và xử lý dòng tiêu đề trước. Không tiếp tục khi preview chưa đúng.
+   - Preview phải bắt đầu bằng từ `acne`; không được có ghi chú `Front`/`Back` ở đầu.
 8. Chọn chế độ xử lý trùng lặp phù hợp. Nếu đây là lần cài đầu, xác nhận số ghi chú mới dự kiến trước khi import.
 
 **Quan trọng:** Nếu 508 ghi chú đã có trong collection, không import lại chỉ để cập nhật giao diện. Hãy cập nhật Card Templates và Styling của Note Type hiện có. Import lại có thể cập nhật ghi chú trùng theo trường đầu tiên, tùy thiết lập import.
