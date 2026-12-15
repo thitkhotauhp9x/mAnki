@@ -70,7 +70,7 @@ The record shape expected by this helper is `{ topic, category, cefr }`. The hel
 ## 6. Acceptance criteria
 
 | KPI | Target | Evidence |
-|---|---|---|
+| --- | --- | --- |
 | Determinism | Same canonical input always yields the same tag, regardless of row order | Collision unit tests |
 | Fidelity | Original Topic/Category values remain untouched | Pure-function API and unit tests |
 | Hierarchy safety | Generated source segments never contain `::` | Punctuation and separator tests |
