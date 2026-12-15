@@ -22,7 +22,7 @@ CSV_FIELDS = [
     "topic", "category", "word_list", "sublist_id", "word_list_url",
     "word", "part_of_speech", "cefr_level",
     "audio_uk_mp3", "audio_uk_ogg", "audio_us_mp3", "audio_us_ogg",
-    "word_url", "source_row_id",
+    "audio_uk_status", "audio_us_status", "word_url", "source_row_id",
 ]
 
 
@@ -64,6 +64,13 @@ def save_outputs(output_dir: Path, entries: list[dict], checkpoint: dict, expect
         field: sum(not row.get(field) for row in entries)
         for field in ("cefr_level", "audio_uk_mp3", "audio_uk_ogg", "audio_us_mp3", "audio_us_ogg")
     }
+    audio_status_counts = {
+        locale: {
+            status: sum(row.get(f"audio_{locale}_status") == status for row in entries)
+            for status in ("available", "not_provided", "extraction_failed")
+        }
+        for locale in ("uk", "us")
+    }
     report = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "expected_wordlists": expected,
@@ -71,6 +78,7 @@ def save_outputs(output_dir: Path, entries: list[dict], checkpoint: dict, expect
         "failed_wordlists": len(checkpoint["failed"]),
         "entry_count": len(entries),
         "missing_field_counts": missing,
+        "audio_status_counts": audio_status_counts,
         "duplicate_word_url_count": len(entries) - len({x["word_url"] for x in entries}),
         "processed_sublist_ids": checkpoint["processed_sublist_ids"],
         "failed": checkpoint["failed"],
