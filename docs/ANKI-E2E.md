@@ -4,7 +4,7 @@
 
 This runner executes the upstream Anki end-to-end suite, not only the Chromium smoke tests for generated card templates.
 
-- Upstream: https://github.com/ankitects/anki
+- Upstream: [ankitects/anki](https://github.com/ankitects/anki)
 - Pinned release: 26.11
 - Pinned source commit: `3bd448040c3dd432134fa2e0284dd9a703b0b726`
 - Test command: `just test-e2e`
