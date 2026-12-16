@@ -23,6 +23,8 @@ Output: `data/oxford-vocabulary/vocabulary_translated.json`. Added fields:
 - `translation_model`
 - `translation_reviewed`
 - `translation_review_reason`
+- `translation_usage`: prompt, completion, total and cached tokens per row
+- `translation_source_hash`: semantic context fingerprint used for safe resume
 
 The model must select the most appropriate Vietnamese meaning from the supplied
 context. It must not invent English definitions or examples. Missing POS is
@@ -51,8 +53,16 @@ manki-translation translate \
 ```
 
 Omit `--limit` to process all records. Completed records are skipped on rerun.
-Failed records are retried only with `--retry-failed`. Output is atomically
-saved after each row so interrupted runs can resume safely.
+Failed records are retried only with `--retry-failed`. Successful and failed
+row results are first appended to a durable JSONL journal and the complete JSON
+output is atomically checkpointed every 100 changed rows by default. Configure
+the interval with `--checkpoint-interval`. On restart, the journal is replayed
+by `source_row_id`; a torn final journal line is discarded safely.
+
+Each API response contributes token usage (input, output, total and cached input)
+to the row and aggregate report. For `gpt-6-luna`, the report estimates cost
+using Standard rates: $0.10/1M uncached input tokens, $0.01/1M cached input
+tokens and $0.50/1M output tokens. Other model prices are not guessed.
 
 ## Tests
 
