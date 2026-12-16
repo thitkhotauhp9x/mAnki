@@ -68,7 +68,8 @@ jobs:
 
       - name: Run local inference (no API key)
         run: |
-          mkdir -p data/output
+          mkdir -p data/output "$HF_HOME"
+          test -w "$HF_HOME"
           docker run --rm \
             --user "$(id -u):$(id -g)" \
             -e HF_HOME=/models/huggingface \
