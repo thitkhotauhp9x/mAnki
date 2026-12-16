@@ -148,3 +148,27 @@ def test_translation_alias_is_rejected_by_strict_schema():
 
     with pytest.raises(RuntimeError, match="Translation failed after 1 attempts"):
         translator.translate_one({"word": "baa", "topic": "Animals", "category": "Animal sounds"})
+
+
+def test_translation_captures_token_usage_and_cached_tokens():
+    response = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps({
+            "meaning_vi": "ngân hàng", "needs_review": False, "review_reason": None
+        })))],
+        usage=SimpleNamespace(
+            prompt_tokens=120, completion_tokens=18, total_tokens=138,
+            prompt_tokens_details=SimpleNamespace(cached_tokens=40),
+        ),
+    )
+    completions = SimpleNamespace(create=lambda **kwargs: response)
+    translator = OpenAITranslator(
+        model="gpt-6-luna",
+        client=SimpleNamespace(chat=SimpleNamespace(completions=completions)),
+    )
+
+    result = translator.translate_one({"word": "bank", "topic": "Money", "category": "Finance"})
+
+    assert result["translation_usage"] == {
+        "prompt_tokens": 120, "completion_tokens": 18,
+        "total_tokens": 138, "cached_tokens": 40,
+    }
