@@ -7,12 +7,20 @@ import os
 import tempfile
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, cast
 
 from openai import OpenAI
 from pydantic import ValidationError
 
 from .models import TranslationOutput, translation_context
+
+
+class TranslationError(RuntimeError):
+    """Translation failure carrying token usage from completed API attempts."""
+
+    def __init__(self, message: str, usage: dict[str, int]) -> None:
+        super().__init__(message)
+        self.usage = usage
 
 
 SYSTEM_PROMPT = """Bạn là chuyên gia từ vựng tiếng Anh và biên dịch Anh-Việt.
@@ -70,13 +78,14 @@ class OpenAITranslator:
         timeout: float = 60,
         max_retries: int = 3,
         client: Any | None = None,
-        sleep=time.sleep,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         if max_retries < 1:
             raise ValueError("max_retries must be >= 1")
-        self.model = model or os.getenv("AI_MODEL")
-        if not self.model:
+        configured_model = model or os.getenv("AI_MODEL")
+        if not configured_model:
             raise ValueError("AI_MODEL must be configured")
+        self.model = configured_model
         key = api_key or os.getenv("OPENAI_API_KEY")
         if client is None and not key:
             raise ValueError("Set OPENAI_API_KEY before translation")
@@ -111,16 +120,17 @@ class OpenAITranslator:
         }
         for attempt in range(self.max_retries):
             try:
-                response = self.client.chat.completions.create(
-                    model=self.model,
-                    reasoning_effort="none",
-                    temperature=0.2,
-                    response_format={"type": "json_object"},
-                    messages=[
+                request = {
+                    "model": self.model,
+                    "reasoning_effort": "none",
+                    "temperature": 0.2,
+                    "response_format": {"type": "json_object"},
+                    "messages": [
                         {"role": "system", "content": SYSTEM_PROMPT},
                         {"role": "user", "content": prompt},
                     ],
-                )
+                }
+                response = self.client.chat.completions.create(**cast(Any, request))
                 usage_total = _add_usage(usage_total, _usage_from_response(response))
                 raw = response.choices[0].message.content
                 if not raw:
@@ -146,10 +156,10 @@ class OpenAITranslator:
             if attempt + 1 < self.max_retries:
                 self.sleep(min(2**attempt, 8))
 
-        error = RuntimeError(
-            f"Translation failed after {self.max_retries} attempts: {last_error}"
+        error = TranslationError(
+            f"Translation failed after {self.max_retries} attempts: {last_error}",
+            usage_total,
         )
-        error.usage = usage_total
         raise error from last_error
 
 
@@ -296,7 +306,7 @@ def _build_output(source: dict, output_by_id: dict[str, dict], translator: Any) 
 def translate_vocabulary(
     input_path: Path,
     output_path: Path,
-    translator,
+    translator: Any,
     *,
     limit: int = 0,
     start_index: int = 0,
