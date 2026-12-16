@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 
 class SourceWord(BaseModel):
@@ -22,6 +23,18 @@ class SourceWord(BaseModel):
     audio_uk_ogg: HttpUrl | None = None
     audio_us_mp3: HttpUrl | None = None
     audio_us_ogg: HttpUrl | None = None
+
+    @field_validator("word_url")
+    @classmethod
+    def require_oxford_definition_url(cls, value: HttpUrl) -> HttpUrl:
+        parsed = urlsplit(str(value))
+        if (
+            parsed.scheme != "https"
+            or parsed.hostname != "www.oxfordlearnersdictionaries.com"
+            or not parsed.path.startswith("/definition/english/")
+        ):
+            raise ValueError("word_url must be an Oxford Learner's Dictionaries English definition URL")
+        return value
 
 
 class OxfordSense(BaseModel):

@@ -22,9 +22,12 @@ def _load_source_csv(path: Path, limit: int = 0) -> list[SourceWord]:
         for row in csv.DictReader(stream):
             # CSV represents null optional fields as empty strings; normalize
             # those to None before strict Pydantic validation.
+            # The source CSV contains additional catalog/audio-status columns.
+            # This extractor intentionally consumes only its declared contract.
             normalized = {
                 key: (None if key in optional_fields and value == "" else value)
                 for key, value in row.items()
+                if key in SourceWord.model_fields
             }
             try:
                 records.append(SourceWord.model_validate(normalized))

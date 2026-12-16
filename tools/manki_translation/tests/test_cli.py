@@ -10,7 +10,9 @@ def test_csv_empty_optional_fields_are_normalized_to_none(tmp_path) -> None:
     fields = [
         "source_row_id", "word", "part_of_speech", "cefr_level",
         "topic", "category", "word_url", "audio_uk_mp3",
-        "audio_uk_ogg", "audio_us_mp3", "audio_us_ogg",
+        "audio_uk_ogg", "audio_us_mp3", "audio_us_ogg", "word_list",
+        "sublist_id", "word_list_url", "audio_uk_status", "audio_us_status",
+        "source_url",
     ]
     with path.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields)
@@ -27,6 +29,12 @@ def test_csv_empty_optional_fields_are_normalized_to_none(tmp_path) -> None:
             "audio_uk_ogg": "",
             "audio_us_mp3": "",
             "audio_us_ogg": "",
+            "word_list": "Common words",
+            "sublist_id": "123",
+            "word_list_url": "https://www.oxfordlearnersdictionaries.com/wordlists/",
+            "audio_uk_status": "missing",
+            "audio_us_status": "missing",
+            "source_url": "https://www.oxfordlearnersdictionaries.com/wordlists/",
         })
 
     records = _load_source_csv(path)
