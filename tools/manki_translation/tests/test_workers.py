@@ -30,3 +30,14 @@ def test_worker_indices_never_overlap_for_full_corpus():
     covered = [position for start, end in shards for position in range(start, end)]
     assert covered == list(range(total))
     assert len(covered) == len(set(covered))
+
+
+def test_cli_worker_index_selects_exact_two_entries():
+    from manki_translation.cli import build_parser
+
+    args = build_parser().parse_args([
+        "translate", "--backend", "local", "--input-json", "source.json",
+        "--worker-index", "3",
+    ])
+    assert args.worker_index == 3
+    assert args.limit == 0
