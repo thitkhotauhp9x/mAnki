@@ -90,9 +90,15 @@ jobs:
       - name: Restore prior shard rows
         run: |
           mkdir -p data/shards
-          if [ -f "data/resume/shard-$SHARD_INDEX.json" ]; then
+          if [ -f "data/resume/full-shard-$SHARD_INDEX.json" ]; then
+            cp "data/resume/full-shard-$SHARD_INDEX.json" "data/shards/full-shard-$SHARD_INDEX.json"
+            if [ -f "data/resume/full-shard-$SHARD_INDEX.json.journal.jsonl" ]; then
+              cp "data/resume/full-shard-$SHARD_INDEX.json.journal.jsonl" "data/shards/full-shard-$SHARD_INDEX.json.journal.jsonl"
+            fi
+            echo "Restored full shard checkpoint and journal."
+          elif [ -f "data/resume/shard-$SHARD_INDEX.json" ]; then
             cp "data/resume/shard-$SHARD_INDEX.json" "data/shards/full-shard-$SHARD_INDEX.json"
-            echo "Restored previous shard checkpoint."
+            echo "Restored legacy shard-only checkpoint."
           else
             echo "No prior shard artifact; starting this shard from source."
           fi
@@ -155,6 +161,8 @@ jobs:
         with:
           name: manki-translation-shard-${{ matrix.shard }}
           path: |
+            data/shards/full-shard-${{ matrix.shard }}.json
+            data/shards/full-shard-${{ matrix.shard }}.json.journal.jsonl
             data/shards/shard-${{ matrix.shard }}.json
             data/shards/report-${{ matrix.shard }}.json
             data/shards/retry-report-${{ matrix.shard }}.json
