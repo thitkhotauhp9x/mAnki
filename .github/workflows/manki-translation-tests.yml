@@ -28,7 +28,13 @@ jobs:
           cache-dependency-path: tools/manki_translation/pyproject.toml
       - name: Install package and tests
         working-directory: tools/manki_translation
-        run: python -m pip install -e ".[test]"
+        run: python -m pip install -e ".[test]" "mypy>=1.13,<2" "pylint>=3.3,<5"
+      - name: Run mypy
+        working-directory: tools/manki_translation
+        run: python -m mypy
+      - name: Run pylint
+        working-directory: tools/manki_translation
+        run: python -m pylint manki_translation
       - name: Run unit tests
         working-directory: tools/manki_translation
         run: python -m pytest
