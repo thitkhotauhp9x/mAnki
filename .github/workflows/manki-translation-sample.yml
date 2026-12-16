@@ -96,7 +96,8 @@ jobs:
             --input-json data/oxford-vocabulary/vocabulary.json \
             --output-json data/oxford-vocabulary/vocabulary_translated.json \
             --limit "$SAMPLE_LIMIT" \
-            --checkpoint-interval 100 \\\n            | tee translation-run-report.json
+            --checkpoint-interval 100 \
+            | tee translation-run-report.json
 
       - name: Validate translation report
         run: |
