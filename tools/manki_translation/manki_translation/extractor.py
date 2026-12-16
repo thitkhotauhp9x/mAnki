@@ -71,7 +71,8 @@ class OxfordExtractor:
                     if not line.strip():
                         continue
                     item = json.loads(line)
-                    processed.add(item["source_row_id"])
+                    if item.get("extraction_status") == "extracted":
+                        processed.add(item["source_row_id"])
 
         extracted_count = 0
         failure_count = 0
@@ -88,7 +89,10 @@ class OxfordExtractor:
                     extracted_count += len(result)
                 else:
                     failure_count += 1
-                processed.add(record.source_row_id)
+                # Only successful extraction is a durable checkpoint. Failure
+                # records remain in the audit trail but are retried next run.
+                if isinstance(result, list):
+                    processed.add(record.source_row_id)
                 time.sleep(self.delay)
 
         report = {
