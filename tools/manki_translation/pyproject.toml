@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "manki-translation"
 version = "0.2.0"
-description = "Context-aware English-Vietnamese translation of existing mAnki vocabulary JSON"
+description = "Context-aware translation of existing mAnki vocabulary JSON"
 requires-python = ">=3.12"
 dependencies = [
   "openai>=1.68,<3",
