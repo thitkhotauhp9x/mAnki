@@ -28,7 +28,7 @@ def merge_worker_outputs(
     *,
     worker_size: int = 2,
 ) -> dict[str, Any]:
-    """Merge isolated worker JSON outputs; reject missing, duplicate, or out-of-shard translations."""
+    """Merge worker outputs; reject missing, duplicate, or out-of-shard translations."""
     source_path = Path(source_path)
     output_path = Path(output_path)
     source = json.loads(source_path.read_text(encoding="utf-8"))
@@ -51,7 +51,10 @@ def merge_worker_outputs(
         local_rows = [row for row in rows if row.get("translation_provider") == "local"]
         actual = [str(row.get("source_row_id", "")) for row in local_rows]
         if set(actual) != expected or len(actual) != len(expected):
-            raise ValueError(f"Worker {worker_index} shard mismatch: expected {sorted(expected)}, got {actual}")
+            raise ValueError(
+                f"Worker {worker_index} shard mismatch: "
+                f"expected {sorted(expected)}, got {actual}"
+            )
         overlap = claimed.intersection(actual)
         if overlap:
             raise ValueError(f"Duplicate worker translations: {sorted(overlap)}")
@@ -60,7 +63,10 @@ def merge_worker_outputs(
             original = merged[row_id]
             for field in ("word", "part_of_speech", "topic", "category", "cefr_level"):
                 if row.get(field) != original.get(field):
-                    raise ValueError(f"Worker {worker_index} changed source field {field} for {row_id}")
+                    raise ValueError(
+                        f"Worker {worker_index} changed source field {field} "
+                        f"for {row_id}"
+                    )
             merged[row_id] = {**original, **row}
         claimed.update(actual)
 
