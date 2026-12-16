@@ -65,7 +65,8 @@ def test_api_failure_is_recorded_and_retry_is_explicit(tmp_path):
 
     report = translate_vocabulary(source, output, FailingTranslator())
     assert report["failed_this_run"] == 1
-    assert json.loads(output.read_text())["entries"][0]["translation_status"] == "translation_failed"
+    result = json.loads(output.read_text())
+    assert result["entries"][0]["translation_status"] == "translation_failed"
 
     retry = translate_vocabulary(source, output, FakeTranslator(), retry_failed=True)
     assert retry["translated_this_run"] == 1
@@ -204,7 +205,8 @@ def test_checkpoint_interval_batches_output_writes(tmp_path, monkeypatch):
     assert report["checkpoints_written"] == 3
     assert len(writes) == 3
     assert report["token_usage_this_run"]["total_tokens"] == 60
-    assert json.loads(output.read_text(encoding="utf-8"))["translation"]["usage"]["total_tokens"] == 60
+    result = json.loads(output.read_text(encoding="utf-8"))
+    assert result["translation"]["usage"]["total_tokens"] == 60
 
 
 def test_journal_ignores_truncated_last_line(tmp_path):
