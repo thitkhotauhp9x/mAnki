@@ -21,7 +21,20 @@ Topic và Category là ngữ cảnh ngữ nghĩa chính; POS và CEFR tinh chỉ
 Không tra cứu web, không tạo định nghĩa tiếng Anh hay ví dụ không có trong nguồn.
 Không suy đoán POS còn thiếu. Nếu ngữ cảnh vẫn chưa đủ để chọn một nghĩa đáng tin cậy,
 đặt needs_review=true và nêu lý do ngắn gọn. Nghĩa tiếng Việt phải tự nhiên, chính xác,
-ngắn gọn. Trả về JSON theo schema."""
+ngắn gọn.
+
+BẮT BUỘC trả về một JSON object với đúng các khóa sau, không thêm khóa khác:
+{
+  "meaning_vi": "nghĩa tiếng Việt",
+  "needs_review": false,
+  "review_reason": null
+}
+Quy tắc:
+- Dùng chính xác khóa "meaning_vi", tuyệt đối không dùng "translation".
+- "meaning_vi" phải là chuỗi không rỗng.
+- "needs_review" phải là boolean true hoặc false.
+- "review_reason" là chuỗi ngắn khi needs_review=true; nếu không thì null hoặc chuỗi rỗng.
+- Không đặt JSON trong Markdown fence và không thêm văn bản bên ngoài JSON."""
 
 
 class OpenAITranslator:
@@ -61,7 +74,9 @@ class OpenAITranslator:
         prompt = (
             "Dịch từ/cụm từ sang tiếng Việt theo ngữ cảnh được cung cấp. "
             "Ưu tiên nghĩa thuộc Topic và Category; dùng POS và CEFR để tinh chỉnh. "
-            "Không suy diễn thông tin ngoài ngữ cảnh.\n"
+            "Không suy diễn thông tin ngoài ngữ cảnh. "
+            "Chỉ trả JSON với đúng 3 khóa: meaning_vi, needs_review, review_reason. "
+            "Không được dùng khóa translation.\\n"
             + json.dumps(context, ensure_ascii=False)
         )
         last_error: Exception | None = None
