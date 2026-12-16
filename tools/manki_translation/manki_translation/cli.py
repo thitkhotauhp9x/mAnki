@@ -9,6 +9,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from .translator import OpenAITranslator, translate_vocabulary
+from .worker import worker_bounds
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -25,6 +26,7 @@ def build_parser() -> argparse.ArgumentParser:
     translate.add_argument("--base-url")
     translate.add_argument("--limit", type=int, default=0)
     translate.add_argument("--start-index", type=int, default=0)
+    translate.add_argument("--worker-index", type=int)
     translate.add_argument("--retry-failed", action="store_true")
     translate.add_argument("--checkpoint-interval", type=int, default=100)
     return parser
@@ -37,6 +39,16 @@ def main() -> None:
         parser.error("--limit must be >= 0")
     if args.start_index < 0:
         parser.error("--start-index must be >= 0")
+    if args.worker_index is not None:
+        if args.limit:
+            parser.error("--worker-index cannot be combined with --limit")
+        try:
+            source_data = json.loads(args.input_json.read_text(encoding="utf-8"))
+            start, end = worker_bounds(len(source_data["entries"]), args.worker_index, 2)
+        except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+            parser.error(f"Invalid worker input: {exc}")
+        args.start_index = start
+        args.limit = end - start
     if args.checkpoint_interval < 1:
         parser.error("--checkpoint-interval must be >= 1")
     if not args.input_json.is_file():
