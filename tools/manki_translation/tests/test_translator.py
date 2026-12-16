@@ -1,0 +1,113 @@
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from manki_translation.translator import OpenAITranslator
+
+
+class FakeCompletions:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=response))]
+        )
+
+
+def fake_client(completions):
+    return SimpleNamespace(chat=SimpleNamespace(completions=completions))
+
+
+def test_translation_prompt_includes_topic_category_pos_and_cefr():
+    completions = FakeCompletions([json.dumps({
+        "meaning_vi": "ngân hàng", "needs_review": False, "review_reason": None
+    })])
+    translator = OpenAITranslator(
+        model="test-model", client=fake_client(completions), sleep=lambda _: None
+    )
+
+    result = translator.translate_one({
+        "word": "bank", "part_of_speech": "noun", "topic": "Money",
+        "category": "Finance", "cefr_level": "B1",
+    })
+
+    prompt = completions.calls[0]["messages"][1]["content"]
+    assert '"topic": "Money"' in prompt
+    assert '"category": "Finance"' in prompt
+    assert '"part_of_speech": "noun"' in prompt
+    assert '"cefr_level": "B1"' in prompt
+    assert result["meaning_vi"] == "ngân hàng"
+    assert result["translation_status"] == "translated_unreviewed"
+
+
+def test_ambiguous_translation_is_flagged_for_human_review():
+    completions = FakeCompletions([json.dumps({
+        "meaning_vi": "bờ sông / ngân hàng", "needs_review": True,
+        "review_reason": "Ngữ cảnh vẫn chưa đủ để chọn một nghĩa.",
+    })])
+    translator = OpenAITranslator(
+        model="test-model", client=fake_client(completions), sleep=lambda _: None
+    )
+
+    result = translator.translate_one({
+        "word": "bank", "topic": "General", "category": "Other"
+    })
+
+    assert result["translation_status"] == "needs_review"
+    assert result["translation_reviewed"] is False
+    assert result["translation_review_reason"]
+
+
+def test_missing_word_fails_before_api_request():
+    completions = FakeCompletions([])
+    translator = OpenAITranslator(
+        model="test-model", client=fake_client(completions), sleep=lambda _: None
+    )
+
+    with pytest.raises(ValueError, match="Missing required source field"):
+        translator.translate_one({"topic": "General", "category": "Other"})
+    assert completions.calls == []
+
+
+def test_transient_api_error_is_retried():
+    completions = FakeCompletions([
+        RuntimeError("temporary network error"),
+        json.dumps({"meaning_vi": "ngân hàng", "needs_review": False, "review_reason": None}),
+    ])
+    sleeps = []
+    translator = OpenAITranslator(
+        model="test-model", client=fake_client(completions),
+        max_retries=2, sleep=sleeps.append,
+    )
+
+    result = translator.translate_one({
+        "word": "bank", "topic": "Money", "category": "Finance"
+    })
+
+    assert len(completions.calls) == 2
+    assert sleeps == [1]
+    assert result["meaning_vi"] == "ngân hàng"
+
+
+def test_invalid_model_response_fails_after_configured_attempts():
+    completions = FakeCompletions(["not-json", "still-not-json"])
+    translator = OpenAITranslator(
+        model="test-model", client=fake_client(completions),
+        max_retries=2, sleep=lambda _: None,
+    )
+
+    with pytest.raises(RuntimeError, match="Translation failed after 2 attempts"):
+        translator.translate_one({"word": "bank", "topic": "Money", "category": "Finance"})
+    assert len(completions.calls) == 2
+
+
+def test_zero_retries_is_rejected():
+    with pytest.raises(ValueError, match="max_retries must be >= 1"):
+        OpenAITranslator(model="test-model", client=fake_client(FakeCompletions([])), max_retries=0)

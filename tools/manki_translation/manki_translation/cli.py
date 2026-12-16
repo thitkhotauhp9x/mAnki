@@ -1,0 +1,55 @@
+"""CLI for context-aware translation of the existing vocabulary JSON."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+from .translator import OpenAITranslator, translate_vocabulary
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="manki-translation")
+    commands = parser.add_subparsers(dest="command", required=True)
+    translate = commands.add_parser(
+        "translate",
+        help="Translate existing vocabulary JSON using POS, topic and category",
+    )
+    translate.add_argument("--input-json", type=Path, required=True)
+    translate.add_argument("--output-json", type=Path)
+    translate.add_argument("--model")
+    translate.add_argument("--base-url")
+    translate.add_argument("--limit", type=int, default=0)
+    translate.add_argument("--retry-failed", action="store_true")
+    return parser
+
+
+def main() -> None:
+    parser = build_parser()
+    args = parser.parse_args()
+    if args.limit < 0:
+        parser.error("--limit must be >= 0")
+    if not args.input_json.is_file():
+        parser.error(f"Input JSON does not exist: {args.input_json}")
+
+    load_dotenv()
+    output_path = args.output_json or args.input_json.with_name("vocabulary_translated.json")
+    translator = OpenAITranslator(
+        model=args.model or os.getenv("AI_MODEL"),
+        base_url=args.base_url or os.getenv("AI_BASE_URL"),
+    )
+    report = translate_vocabulary(
+        args.input_json,
+        output_path,
+        translator,
+        limit=args.limit,
+        retry_failed=args.retry_failed,
+    )
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

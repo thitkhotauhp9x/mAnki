@@ -1,0 +1,111 @@
+name: mAnki Translation Sample
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Number of vocabulary rows to translate (keep this small for the first run)"
+        required: true
+        default: "20"
+        type: string
+      vocabulary_run_id:
+        description: "GitHub Actions run ID containing the oxford-vocabulary-full artifact"
+        required: true
+        default: "49643429616"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: manki-translation-sample
+  cancel-in-progress: false
+
+jobs:
+  translate-sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      AI_MODEL: ${{ secrets.AI_MODEL }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: feat/m3-4-anki-deck-generator
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/manki_translation/pyproject.toml
+
+      - name: Validate required secrets without exposing their values
+        shell: bash
+        run: |
+          test -n "$OPENAI_API_KEY" || { echo "::error::OPENAI_API_KEY secret is missing or empty"; exit 1; }
+          test -n "$AI_MODEL" || { echo "::error::AI_MODEL secret is missing or empty"; exit 1; }
+          echo "Required API configuration is present."
+
+      - name: Download Oxford vocabulary artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: oxford-vocabulary-full
+          path: data/oxford-vocabulary
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.vocabulary_run_id }}
+
+      - name: Verify source vocabulary
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("data/oxford-vocabulary/vocabulary.json")
+          payload = json.loads(path.read_text(encoding="utf-8"))
+          entries = payload.get("entries")
+          assert isinstance(entries, list) and entries, "Vocabulary entries are missing"
+          assert all(row.get("source_row_id") for row in entries), "Missing source_row_id"
+          print(f"Source verified: {len(entries)} vocabulary rows")
+          PY
+
+      - name: Install translation package
+        working-directory: tools/manki_translation
+        run: python -m pip install -e .
+
+      - name: Translate controlled sample
+        env:
+          SAMPLE_LIMIT: ${{ inputs.limit }}
+        run: |
+          set -euo pipefail
+          [[ "$SAMPLE_LIMIT" =~ ^[1-9][0-9]*$ ]] || { echo "::error::limit must be a positive integer"; exit 1; }
+          (( SAMPLE_LIMIT <= 100 )) || { echo "::error::First-run sample limit cannot exceed 100"; exit 1; }
+          manki-translation translate \
+            --input-json data/oxford-vocabulary/vocabulary.json \
+            --output-json data/oxford-vocabulary/vocabulary_translated.json \
+            --limit "$SAMPLE_LIMIT" \
+            | tee translation-run-report.json
+
+      - name: Validate translation report
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("translation-run-report.json").read_text(encoding="utf-8"))
+          expected = int("${{ inputs.limit }}")
+          assert report["selected_entries"] == expected, report
+          assert report["translated_this_run"] == expected, report
+          assert report["failed_this_run"] == 0, report
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Upload translated sample and report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: manki-translation-sample-${{ github.run_id }}
+          path: |
+            data/oxford-vocabulary/vocabulary_translated.json
+            translation-run-report.json
+          if-no-files-found: warn
+          retention-days: 14
