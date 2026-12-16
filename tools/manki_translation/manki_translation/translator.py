@@ -348,30 +348,6 @@ def _load_translation_state(
     return source, output_by_id, journal
 
 
-def _failed_translation(
-    source_row: dict, current: dict, source_hash: str, translator: Any, exc: Exception
-) -> tuple[dict, str, dict[str, int], dict[str, str]]:
-    usage = getattr(exc, "usage", {}) or {}
-    error_text = f"{type(exc).__name__}: {exc}"
-    updated = {
-        **current,
-        "meaning_vi": None,
-        "translation_status": "translation_failed",
-        "translation_model": getattr(translator, "model", None),
-        "translation_reviewed": False,
-        "translation_review_reason": None,
-        "translation_usage": usage,
-        "translation_source_hash": source_hash,
-        "translation_error": error_text,
-    }
-    failure = {
-        "source_row_id": str(source_row["source_row_id"]),
-        "word": str(source_row.get("word", "")),
-        "error": error_text,
-    }
-    return updated, "failed", usage, failure
-
-
 def _should_skip_translation(
     previous: dict, source_hash: str, retry_failed: bool
 ) -> bool:
@@ -435,95 +411,79 @@ def _translate_one_row(
     return updated, "translated", result.get("translation_usage") or {}, None
 
 
-def _write_translation_checkpoint(
-    source: dict,
-    *,
-    output_by_id: dict[str, dict],
-    translator: Any,
-    journal: Path,
-    output_path: Path,
-    progress: dict[str, Any],
-) -> None:
-    _atomic_write(output_path, _build_output(source, output_by_id, translator))
-    _clear_journal(journal)
-    progress["pending"] = 0
-    progress["checkpoint_count"] += 1
+@dataclass(slots=True)
+class _TranslationRun:
+    source: dict[str, Any]
+    rows: list[dict]
+    output_by_id: dict[str, dict]
+    translator: Any
+    journal: Path
+    output_path: Path
+    options: tuple[int, bool]
 
 
-def _translate_rows(
-    source: dict,
-    rows: list[dict],
-    *,
-    output_by_id: dict[str, dict],
-    translator: Any,
-    journal: Path,
-    output_path: Path,
-    checkpoint_interval: int,
-    retry_failed: bool,
-) -> dict[str, Any]:
-    progress: dict[str, Any] = {
-        "translated": 0,
-        "skipped": 0,
-        "failed": 0,
-        "checkpoint_count": 0,
-        "pending": 0,
-        "run_usage": {
-            "prompt_tokens": 0,
-            "completion_tokens": 0,
-            "total_tokens": 0,
-            "cached_tokens": 0,
-        },
-        "failures": [],
-    }
-    for source_row in rows:
+@dataclass(slots=True)
+class _TranslationStats:
+    translated: int = 0
+    skipped: int = 0
+    failed: int = 0
+    checkpoint_count: int = 0
+    run_usage: dict[str, int] = field(default_factory=lambda: {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "cached_tokens": 0,
+    })
+    failures: list[dict[str, str]] = field(default_factory=list)
+    pending: int = 0
+
+
+def _write_translation_checkpoint(run: _TranslationRun, stats: _TranslationStats) -> None:
+    _atomic_write(
+        run.output_path,
+        _build_output(run.source, run.output_by_id, run.translator),
+    )
+    _clear_journal(run.journal)
+    stats.pending = 0
+    stats.checkpoint_count += 1
+
+
+def _translate_rows(run: _TranslationRun) -> _TranslationStats:
+    stats = _TranslationStats()
+    checkpoint_interval, retry_failed = run.options
+    for source_row in run.rows:
         updated, outcome, usage, failure = _translate_one_row(
-            source_row, output_by_id, translator, retry_failed
+            source_row, run.output_by_id, run.translator, retry_failed
         )
         if outcome == "skipped":
-            progress["skipped"] += 1
+            stats.skipped += 1
             continue
-        progress["run_usage"] = _add_usage(progress["run_usage"], usage)
-        progress[outcome] += 1
+        stats.run_usage = _add_usage(stats.run_usage, usage)
+        if outcome == "translated":
+            stats.translated += 1
+        else:
+            stats.failed += 1
         if failure is not None:
-            progress["failures"].append(failure)
+            stats.failures.append(failure)
         row_id = str(source_row["source_row_id"])
         if updated is None:
             raise RuntimeError("Translation outcome did not include an updated row")
-        output_by_id[row_id] = updated
-        _append_journal(journal, {
+        run.output_by_id[row_id] = updated
+        _append_journal(run.journal, {
             "source_row_id": row_id,
             "source_hash": updated["translation_source_hash"],
             "result": updated,
         })
-        progress["pending"] += 1
-        if progress["pending"] >= checkpoint_interval:
-            _write_translation_checkpoint(
-                source,
-                output_by_id=output_by_id,
-                translator=translator,
-                journal=journal,
-                output_path=output_path,
-                progress=progress,
-            )
+        stats.pending += 1
+        if stats.pending >= checkpoint_interval:
+            _write_translation_checkpoint(run, stats)
     if (
-        progress["pending"]
-        or not output_path.exists()
-        or (journal.exists() and journal.stat().st_size > 0)
+        stats.pending
+        or not run.output_path.exists()
+        or (run.journal.exists() and run.journal.stat().st_size > 0)
     ):
-        _write_translation_checkpoint(
-            source,
-            output_by_id=output_by_id,
-            translator=translator,
-            journal=journal,
-            output_path=output_path,
-            progress=progress,
-        )
-    return {
-        key: progress[key]
-        for key in (
-            "translated", "skipped", "failed", "checkpoint_count", "run_usage", "failures"
-        )
-    }
+        _write_translation_checkpoint(run, stats)
+    return stats
 
 
 def _translation_report(run: _TranslationRun, stats: _TranslationStats) -> dict[str, Any]:
