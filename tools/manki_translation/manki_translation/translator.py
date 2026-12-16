@@ -558,4 +558,3 @@ def translate_vocabulary(
         options=(checkpoint_interval, retry_failed),
     )
     return _translation_report(run, _translate_rows(run))
-
