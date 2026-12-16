@@ -47,9 +47,8 @@ def main() -> None:
     backend = args.backend or os.getenv("AI_BACKEND", "openai")
 
     if backend == "local":
-        # Import lazily so the existing OpenAI-only installation stays lightweight.
-        from .local_translator import LocalMarianTranslator
-        translator = LocalMarianTranslator(model=args.model)
+        from .local_translator import LocalQwenTranslator
+        translator = LocalQwenTranslator(model=args.model)
     else:
         translator = OpenAITranslator(
             model=args.model or os.getenv("AI_MODEL"),
