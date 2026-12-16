@@ -90,24 +90,21 @@ def _merge_worker_rows(
 
 
 def _apply_worker(
-    worker_index: int,
-    path: str | Path,
-    *,
-    source_rows: list[dict],
-    source_ids: list[str],
-    merged: dict[str, dict],
-    claimed: set[str],
-    worker_size: int,
+    worker_index: int, path: str | Path, state: _WorkerMergeState
 ) -> None:
     local_rows, actual = _read_worker_shard(
         worker_index,
         path,
-        source_rows=source_rows,
-        source_ids=source_ids,
-        worker_size=worker_size,
+        source_rows=state.source_rows,
+        source_ids=state.source_ids,
+        worker_size=state.worker_size,
     )
     _merge_worker_rows(
-        worker_index, local_rows, actual, merged=merged, claimed=claimed
+        worker_index,
+        local_rows,
+        actual,
+        merged=state.merged,
+        claimed=state.claimed,
     )
 
 
