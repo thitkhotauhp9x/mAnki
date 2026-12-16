@@ -4,6 +4,7 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     HF_HOME=/models/huggingface \
+    TRANSFORMERS_CACHE=/models/huggingface/hub \
     AI_BACKEND=local \
     LOCAL_TORCH_THREADS=2
 
