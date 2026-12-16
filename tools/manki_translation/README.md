@@ -12,7 +12,8 @@ from the legacy 508-note Appearance Audio deck.
 - Missing POS is reported; it is never inferred.
 - All matching senses are retained separately.
 - Example sentences are extracted only when present in the same sense.
-- Resumable JSONL extraction keyed by `source_row_id`.
+- Resumable JSONL extraction keyed by `source_row_id`; all senses for a source row are stored in one record.
+- Recovery of an unterminated final JSONL write; corrupted interior records stop the run rather than being skipped.
 - Oxford host/path allow-list before HTTP requests.
 
 The selectors are covered by synthetic fixtures. Before processing the complete

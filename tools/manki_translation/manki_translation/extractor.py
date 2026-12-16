@@ -8,7 +8,7 @@ from typing import Iterable
 
 import requests
 
-from .models import ExtractionFailure, OxfordSense, SourceWord
+from .models import ExtractedWord, ExtractionFailure, OxfordSense, SourceWord
 from .oxford import is_oxford_dictionary_url, parse_oxford_entry
 
 
@@ -60,19 +60,48 @@ class OxfordExtractor:
             detail=last_error,
         )
 
+    @staticmethod
+    def _load_completed_source_rows(output_jsonl: Path) -> set[str]:
+        """Load completed rows and recover only an unterminated final JSONL write."""
+        if not output_jsonl.exists():
+            return set()
+
+        completed: set[str] = set()
+        valid_offset = 0
+        with output_jsonl.open("rb+") as stream:
+            lines = stream.readlines()
+            for index, raw_line in enumerate(lines):
+                if not raw_line.strip():
+                    valid_offset += len(raw_line)
+                    continue
+                try:
+                    payload = json.loads(raw_line)
+                except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+                    torn_tail = index == len(lines) - 1 and not raw_line.endswith((b"\n", b"\r"))
+                    if torn_tail:
+                        stream.seek(valid_offset)
+                        stream.truncate()
+                        break
+                    raise ValueError(
+                        f"Invalid JSONL record at line {index + 1}; refusing to skip corrupted data"
+                    ) from exc
+
+                if payload.get("extraction_status") == "extracted":
+                    if "senses" not in payload:
+                        raise ValueError(
+                            "Incompatible JSONL format: successful records must contain a senses array. "
+                            "Move the old output aside and re-run extraction."
+                        )
+                    completed_record = ExtractedWord.model_validate(payload)
+                    completed.add(completed_record.source_row_id)
+                valid_offset += len(raw_line)
+        return completed
+
     def extract_many(
         self, records: Iterable[SourceWord], output_jsonl: Path, report_json: Path
     ) -> dict:
         output_jsonl.parent.mkdir(parents=True, exist_ok=True)
-        processed: set[str] = set()
-        if output_jsonl.exists():
-            with output_jsonl.open(encoding="utf-8") as stream:
-                for line in stream:
-                    if not line.strip():
-                        continue
-                    item = json.loads(line)
-                    if item.get("extraction_status") == "extracted":
-                        processed.add(item["source_row_id"])
+        processed = self._load_completed_source_rows(output_jsonl)
 
         extracted_count = 0
         failure_count = 0
@@ -81,14 +110,20 @@ class OxfordExtractor:
                 if record.source_row_id in processed:
                     continue
                 result = self.extract_one(record)
-                items = result if isinstance(result, list) else [result]
-                for item in items:
-                    stream.write(item.model_dump_json() + "\n")
-                stream.flush()
                 if isinstance(result, list):
+                    # One JSONL record per source row; all senses stay together.
+                    item = ExtractedWord(
+                        source_row_id=record.source_row_id,
+                        word=record.word,
+                        source_url=record.word_url,
+                        senses=result,
+                    )
                     extracted_count += len(result)
                 else:
+                    item = result
                     failure_count += 1
+                stream.write(item.model_dump_json() + "\n")
+                stream.flush()
                 # Only successful extraction is a durable checkpoint. Failure
                 # records remain in the audit trail but are retried next run.
                 if isinstance(result, list):

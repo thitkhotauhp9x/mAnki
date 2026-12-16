@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
 
 
 class SourceWord(BaseModel):
@@ -51,6 +51,29 @@ class OxfordSense(BaseModel):
     examples_en: list[str] = Field(default_factory=list)
     source_url: HttpUrl
     extraction_status: Literal["extracted"] = "extracted"
+
+
+class ExtractedWord(BaseModel):
+    """Atomic successful extraction: every sense for one source row in one record."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source_row_id: str = Field(min_length=1)
+    word: str = Field(min_length=1)
+    source_url: HttpUrl
+    extraction_status: Literal["extracted"] = "extracted"
+    senses: list[OxfordSense] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def senses_belong_to_source_row(self) -> "ExtractedWord":
+        for sense in self.senses:
+            if (
+                sense.source_row_id != self.source_row_id
+                or sense.word != self.word
+                or sense.source_url != self.source_url
+            ):
+                raise ValueError("Every sense must belong to the enclosing source row")
+        return self
 
 
 class ExtractionFailure(BaseModel):
