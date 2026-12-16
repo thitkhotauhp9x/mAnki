@@ -7,6 +7,12 @@ on:
     paths:
       - ".github/workflows/manki-translation-sample.yml"
       - "tools/manki_translation/**"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/manki-translation-sample.yml"
+      - "tools/manki_translation/**"
   workflow_dispatch:
     inputs:
       limit:
@@ -98,7 +104,7 @@ jobs:
           import json
           from pathlib import Path
           report = json.loads(Path("translation-run-report.json").read_text(encoding="utf-8"))
-          expected = int("${{ inputs.limit || '20' }}")
+          expected = int("${{ inputs.limit || '100' }}")
           assert report["selected_entries"] == expected, report
           assert report["translated_this_run"] == expected, report
           assert report["failed_this_run"] == 0, report
