@@ -103,7 +103,12 @@ class OpenAITranslator:
             + json.dumps(context, ensure_ascii=False)
         )
         last_error: Exception | None = None
-        usage_total = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "cached_tokens": 0}
+        usage_total = {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "cached_tokens": 0,
+        }
         for attempt in range(self.max_retries):
             try:
                 response = self.client.chat.completions.create(
@@ -271,9 +276,18 @@ def _build_output(source: dict, output_by_id: dict[str, dict], translator: Any) 
         "translation": {
             "provider": getattr(translator, "provider", "openai"),
             "model": getattr(translator, "model", None),
-            "translated_count": sum(row.get("translation_status") == "translated_unreviewed" for row in ordered),
-            "needs_review_count": sum(row.get("translation_status") == "needs_review" for row in ordered),
-            "failed_count": sum(row.get("translation_status") == "translation_failed" for row in ordered),
+            "translated_count": sum(
+                row.get("translation_status") == "translated_unreviewed"
+                for row in ordered
+            ),
+            "needs_review_count": sum(
+                row.get("translation_status") == "needs_review"
+                for row in ordered
+            ),
+            "failed_count": sum(
+                row.get("translation_status") == "translation_failed"
+                for row in ordered
+            ),
             "usage": usage,
         },
     }
@@ -329,7 +343,11 @@ def translate_vocabulary(
         if record.get("source_hash") == expected_hash and isinstance(record.get("result"), dict):
             output_by_id[row_id] = {**output_by_id.get(row_id, source_row), **record["result"]}
 
-    rows = source["entries"][start_index:start_index + limit] if limit else source["entries"][start_index:]
+    rows = (
+        source["entries"][start_index:start_index + limit]
+        if limit
+        else source["entries"][start_index:]
+    )
     translated = skipped = failed = checkpoint_count = 0
     run_usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "cached_tokens": 0}
     failures: list[dict[str, str]] = []
@@ -411,14 +429,22 @@ def translate_vocabulary(
         "translated_this_run": translated,
         "skipped_existing": skipped,
         "failed_this_run": failed,
-        "needs_review_total": sum(row.get("translation_status") == "needs_review" for row in output_entries),
+        "needs_review_total": sum(
+            row.get("translation_status") == "needs_review"
+            for row in output_entries
+        ),
         "token_usage_this_run": run_usage,
         "estimated_cost_usd_this_run": round(
             (run_usage["prompt_tokens"] - run_usage["cached_tokens"]) * 0.10 / 1_000_000
             + run_usage["cached_tokens"] * 0.01 / 1_000_000
             + run_usage["completion_tokens"] * 0.50 / 1_000_000, 8
         ) if getattr(translator, "model", None) == "gpt-6-luna" else None,
-        "pricing_note": "Standard gpt-6-luna rates: $0.10/1M uncached input, $0.01/1M cached input, and $0.50/1M output tokens." if getattr(translator, "model", None) == "gpt-6-luna" else "No price estimate: model pricing is not configured.",
+        "pricing_note": (
+            "Standard gpt-6-luna rates: $0.10/1M uncached input, "
+            "$0.01/1M cached input, and $0.50/1M output tokens."
+            if getattr(translator, "model", None) == "gpt-6-luna"
+            else "No price estimate: model pricing is not configured."
+        ),
         "checkpoint_interval": checkpoint_interval,
         "checkpoints_written": checkpoint_count,
         "journal_path": str(journal),
