@@ -147,6 +147,8 @@ def audit_vocabulary(source_payload: dict[str, Any],
     invalid_usage = []
     status_counts = Counter()
     reviewed_count = 0
+    pending_count = 0
+    failed_count = 0
     for row_id, row in translated_by_id.items():
         original = source_by_id.get(row_id)
         if original is None:
@@ -156,8 +158,15 @@ def audit_vocabulary(source_payload: dict[str, Any],
                 changed_fields.append({"source_row_id": row_id, "field": field})
         status = row.get("translation_status")
         status_counts[str(status) if status is not None else "<missing>"] += 1
+        if status is None:
+            # Full-corpus output retains untranslated source rows without translation metadata.
+            pending_count += 1
+            continue
         if status not in VALID_STATUS:
             invalid_status.append(row_id)
+            continue
+        if status == "translation_failed":
+            failed_count += 1
         if status in {"translated_unreviewed", "needs_review"}:
             if not isinstance(row.get("meaning_vi"), str) or not row["meaning_vi"].strip():
                 missing_meaning.append(row_id)
@@ -199,12 +208,14 @@ def audit_vocabulary(source_payload: dict[str, Any],
         "invalid_translation_usage_count": len(invalid_usage),
         "translation_status_counts": dict(status_counts),
         "translation_reviewed_count": reviewed_count,
+        "translation_pending_count": pending_count,
+        "translation_failed_count": failed_count,
         "review_sample": build_review_sample(translated_rows, review_sample_size, seed),
         "errors": errors,
         "warnings": warnings,
         "data_completion": not errors,
         "semantic_completion": (
-            not missing_ids and not extra_ids and not errors
+            not missing_ids and not extra_ids and pending_count == 0 and failed_count == 0 and not errors
             and all(r.get("translation_reviewed") is True for r in translated_rows
                     if r.get("translation_status") in {"translated_unreviewed", "needs_review"})
             and not any(r.get("translation_status") == "needs_review" for r in translated_rows)
