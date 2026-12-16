@@ -24,6 +24,7 @@ def build_parser() -> argparse.ArgumentParser:
     translate.add_argument("--base-url")
     translate.add_argument("--limit", type=int, default=0)
     translate.add_argument("--retry-failed", action="store_true")
+    translate.add_argument("--checkpoint-interval", type=int, default=100)
     return parser
 
 
@@ -32,6 +33,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.limit < 0:
         parser.error("--limit must be >= 0")
+    if args.checkpoint_interval < 1:
+        parser.error("--checkpoint-interval must be >= 1")
     if not args.input_json.is_file():
         parser.error(f"Input JSON does not exist: {args.input_json}")
 
@@ -47,6 +50,7 @@ def main() -> None:
         translator,
         limit=args.limit,
         retry_failed=args.retry_failed,
+        checkpoint_interval=args.checkpoint_interval,
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
