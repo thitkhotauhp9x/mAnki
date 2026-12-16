@@ -132,15 +132,7 @@ def merge_worker_outputs(
         worker_size=worker_size,
     )
     for worker_index, worker_path in enumerate(worker_paths):
-        _apply_worker(
-            worker_index,
-            worker_path,
-            source_rows=state.source_rows,
-            source_ids=state.source_ids,
-            merged=state.merged,
-            claimed=state.claimed,
-            worker_size=state.worker_size,
-        )
+        _apply_worker(worker_index, worker_path, state)
     expected_count = min(len(source_rows), len(worker_paths) * worker_size)
     if len(state.claimed) != expected_count:
         raise ValueError(

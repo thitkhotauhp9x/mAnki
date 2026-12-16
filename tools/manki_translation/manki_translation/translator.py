@@ -436,33 +436,6 @@ def _translate_one_row(
     updated = {**current, **result, "translation_source_hash": source_hash}
     return updated, "translated", result.get("translation_usage") or {}, None
 
-@dataclass(slots=True)
-class _TranslationRun:
-    source: dict[str, Any]
-    rows: list[dict]
-    output_by_id: dict[str, dict]
-    translator: Any
-    journal: Path
-    output_path: Path
-    options: tuple[int, bool]
-
-
-@dataclass(slots=True)
-class _TranslationStats:
-    translated: int = 0
-    skipped: int = 0
-    failed: int = 0
-    checkpoint_count: int = 0
-    run_usage: dict[str, int] = field(default_factory=lambda: {
-        "prompt_tokens": 0,
-        "completion_tokens": 0,
-        "total_tokens": 0,
-        "cached_tokens": 0,
-    })
-    failures: list[dict[str, str]] = field(default_factory=list)
-    pending: int = 0
-
-
 def _write_translation_checkpoint(run: _TranslationRun, stats: _TranslationStats) -> None:
     payload = _build_output(run.source, run.output_by_id, run.translator)
     _atomic_write(run.output_path, payload)
