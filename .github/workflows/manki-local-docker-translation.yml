@@ -8,10 +8,10 @@ on:
         required: true
         default: "49643429616"
         type: string
-      limit:
-        description: "Exactly 2 vocabulary entries per worker for the initial pilot"
+      worker_count:
+        description: "Number of isolated workers (start with 1; each worker handles 2 entries)"
         required: true
-        default: "2"
+        default: "1"
         type: string
 
 permissions:
@@ -23,12 +23,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  local-smoke:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          WORKER_COUNT: ${{ inputs.worker_count }}
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          count = int(os.environ["WORKER_COUNT"])
+          if not 1 <= count <= 8:
+              raise SystemExit("worker_count must be between 1 and 8")
+          print("matrix=" + json.dumps({"worker_index": list(range(count))}))
+          PY
+
+  local-workers:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       HF_HOME: ${{ github.workspace }}/.cache/huggingface
-      BENCHMARK_LIMIT: ${{ inputs.limit }}
+      WORKER_INDEX: ${{ matrix.worker_index }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -48,19 +70,18 @@ jobs:
           repository: ${{ github.repository }}
           run-id: ${{ inputs.source_run_id }}
 
-      - name: Verify source corpus and benchmark limit
+      - name: Verify source corpus and worker shard
         run: |
           python - <<'PY'
-          import json
+          import json, os
           from pathlib import Path
+          from tools.manki_translation.manki_translation.worker import worker_bounds
           rows = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))["entries"]
           assert len(rows) == 30731, f"Expected 30,731 rows, got {len(rows)}"
           ids = [str(row.get("source_row_id", "")) for row in rows]
           assert all(ids) and len(set(ids)) == len(ids), "Missing or duplicate source_row_id"
-          import os
-          limit = int(os.environ["BENCHMARK_LIMIT"])
-          assert limit == 2, "Each pilot worker must process exactly 2 entries"
-          print(f"Source PASS: {len(rows)} entries; worker batch size: {limit}")
+          start, end = worker_bounds(len(rows), int(os.environ["WORKER_INDEX"]), 2)
+          print(f"Worker {os.environ['WORKER_INDEX']}: rows [{start}, {end})")
           PY
 
       - name: Build local CPU Docker image
@@ -80,38 +101,38 @@ jobs:
             manki-local-translator:ci translate \
               --backend local \
               --input-json /data/source/vocabulary.json \
-              --output-json /data/output/vocabulary-local-smoke.json \
-              --limit "$BENCHMARK_LIMIT" \
-              --checkpoint-interval 250
+              --output-json "/data/output/worker-${WORKER_INDEX}.json" \
+              --worker-index "$WORKER_INDEX" \
+              --checkpoint-interval 1
 
-      - name: Validate local results and source immutability
+      - name: Validate worker result and source immutability
         run: |
           python - <<'PY'
-          import json
+          import json, os
           from pathlib import Path
+          from tools.manki_translation.manki_translation.worker import worker_bounds
           source = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))
-          output = json.loads(Path("data/output/vocabulary-local-smoke.json").read_text(encoding="utf-8"))
-          assert len(source["entries"]) == len(output["entries"]) == 30731
+          output = json.loads(Path(f"data/output/worker-{os.environ['WORKER_INDEX']}.json").read_text(encoding="utf-8"))
+          rows = source["entries"]
+          start, end = worker_bounds(len(rows), int(os.environ["WORKER_INDEX"]), 2)
+          expected_ids = [str(r["source_row_id"]) for r in rows[start:end]]
           local_rows = [r for r in output["entries"] if r.get("translation_provider") == "local"]
-          expected = int(__import__("os").environ["BENCHMARK_LIMIT"])
-          assert len(local_rows) == expected, f"Expected exactly {expected} local translations for this worker, got {len(local_rows)}"
+          actual_ids = [str(r["source_row_id"]) for r in local_rows]
+          assert actual_ids == expected_ids, f"Worker shard mismatch: expected {expected_ids}, got {actual_ids}"
           assert all(isinstance(r.get("meaning_vi"), str) and r["meaning_vi"].strip() for r in local_rows)
-          assert len({r["source_row_id"] for r in output["entries"]}) == 30731
-          source_ids = [str(r["source_row_id"]) for r in source["entries"]]
-          output_ids = [str(r["source_row_id"]) for r in output["entries"]]
-          assert output_ids == source_ids, "Output order or source_row_id mapping changed"
-          for index, original in enumerate(source["entries"]):
+          assert [str(r["source_row_id"]) for r in output["entries"]] == [str(r["source_row_id"]) for r in rows]
+          for index, original in enumerate(rows):
               translated = output["entries"][index]
               for field in ("word", "part_of_speech", "topic", "category", "cefr_level"):
                   assert translated.get(field) == original.get(field), f"Source field changed: {field} at row {index}"
-          print(f"PASS: worker translated exactly {len(local_rows)} entries; all 30,731 IDs, order and lexical context preserved")
+          print(f"PASS worker {os.environ['WORKER_INDEX']}: exactly {len(expected_ids)} assigned entries; no out-of-shard translations")
           PY
 
-      - name: Upload benchmark evidence
+      - name: Upload worker evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: manki-local-translation-smoke-${{ github.run_id }}
-          path: data/output/vocabulary-local-smoke.json
+          name: manki-local-worker-${{ matrix.worker_index }}-${{ github.run_id }}
+          path: data/output/worker-${{ matrix.worker_index }}.json
           if-no-files-found: warn
           retention-days: 14
