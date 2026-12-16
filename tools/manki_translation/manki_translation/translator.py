@@ -6,7 +6,7 @@ import json
 import os
 import tempfile
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, cast
 
@@ -309,6 +309,27 @@ def _build_output(source: dict, output_by_id: dict[str, dict], translator: Any) 
     }
 
 
+@dataclass(frozen=True)
+class _TranslationRun:
+    source: dict
+    rows: list[dict]
+    output_by_id: dict[str, dict]
+    translator: Any
+    journal: Path
+    output_path: Path
+    options: tuple[int, bool]
+
+
+@dataclass(frozen=True)
+class _TranslationStats:
+    translated: int
+    skipped: int
+    failed: int
+    checkpoint_count: int
+    run_usage: dict[str, int]
+    failures: list[dict[str, str]]
+
+
 def _context_hash(row: dict) -> str:
     return hashlib.sha256(json.dumps(
         translation_context(row), ensure_ascii=False, sort_keys=True
@@ -586,4 +607,15 @@ def translate_vocabulary(
         output_path=output_path,
         options=(checkpoint_interval, retry_failed),
     )
-    return _translation_report(run, _translate_rows(run))
+    progress = _translate_rows(
+        run.source,
+        run.rows,
+        output_by_id=run.output_by_id,
+        translator=run.translator,
+        journal=run.journal,
+        output_path=run.output_path,
+        checkpoint_interval=run.options[0],
+        retry_failed=run.options[1],
+    )
+    stats = _TranslationStats(**progress)
+    return _translation_report(run, stats)
