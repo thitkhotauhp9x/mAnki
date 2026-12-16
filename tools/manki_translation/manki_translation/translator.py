@@ -99,7 +99,7 @@ class OpenAITranslator:
             "Ưu tiên nghĩa thuộc Topic và Category; dùng POS và CEFR để tinh chỉnh. "
             "Không suy diễn thông tin ngoài ngữ cảnh. "
             "Chỉ trả JSON với đúng 3 khóa: meaning_vi, needs_review, review_reason. "
-            "Không được dùng khóa translation.\\n"
+            "Không được dùng khóa translation.\n"
             + json.dumps(context, ensure_ascii=False)
         )
         last_error: Exception | None = None
@@ -156,7 +156,7 @@ def _atomic_write(path: Path, payload: dict) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             json.dump(payload, stream, ensure_ascii=False, indent=2)
-            stream.write("\\n")
+            stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
@@ -194,7 +194,7 @@ def _read_journal(path: Path) -> list[dict]:
 
 def _append_journal(path: Path, record: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    encoded = json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\\n"
+    encoded = json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n"
     with path.open("a", encoding="utf-8") as stream:
         stream.write(encoded)
         stream.flush()
@@ -386,10 +386,11 @@ def translate_vocabulary(
         "needs_review_total": sum(row.get("translation_status") == "needs_review" for row in output_entries),
         "token_usage_this_run": run_usage,
         "estimated_cost_usd_this_run": round(
-            run_usage["prompt_tokens"] * 0.10 / 1_000_000
+            (run_usage["prompt_tokens"] - run_usage["cached_tokens"]) * 0.10 / 1_000_000
+            + run_usage["cached_tokens"] * 0.01 / 1_000_000
             + run_usage["completion_tokens"] * 0.50 / 1_000_000, 8
         ) if getattr(translator, "model", None) == "gpt-6-luna" else None,
-        "pricing_note": "Standard gpt-6-luna rates: $0.10/1M input and $0.50/1M output tokens; cached tokens are included in prompt_tokens here." if getattr(translator, "model", None) == "gpt-6-luna" else "No price estimate: model pricing is not configured.",
+        "pricing_note": "Standard gpt-6-luna rates: $0.10/1M uncached input, $0.01/1M cached input, and $0.50/1M output tokens." if getattr(translator, "model", None) == "gpt-6-luna" else "No price estimate: model pricing is not configured.",
         "checkpoint_interval": checkpoint_interval,
         "checkpoints_written": checkpoint_count,
         "journal_path": str(journal),
