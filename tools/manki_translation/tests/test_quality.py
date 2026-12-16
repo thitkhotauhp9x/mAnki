@@ -1,0 +1,43 @@
+import unittest
+from manki_translation.quality import audit_vocabulary, build_review_sample
+
+def src(i, topic="Animals", category="Mammals", pos="noun"):
+    return {"source_row_id":i,"word":"fox","topic":topic,"category":category,
+            "word_list":"Animals","sublist_id":"animals_1","word_list_url":"https://x.test/list",
+            "word_url":"https://x.test/fox","part_of_speech":pos,"cefr_level":"B1"}
+
+def translated(row, status="translated_unreviewed", meaning="cáo"):
+    return {**row,"meaning_vi":meaning,"translation_status":status,
+            "translation_source_hash":"a"*64,"translation_reviewed":False,
+            "translation_usage":{"prompt_tokens":10,"completion_tokens":3,"total_tokens":13,"cached_tokens":0}}
+
+class QualityTests(unittest.TestCase):
+    def test_missing_pos_is_warning(self):
+        r=audit_vocabulary({"entry_count":1,"entries":[src("1",pos=None)]})
+        self.assertTrue(r["data_completion"]); self.assertEqual(r["source_missing_pos_count"],1)
+    def test_duplicate_ids_fail(self):
+        row=src("1"); r=audit_vocabulary({"entries":[row,dict(row)]})
+        self.assertFalse(r["data_completion"]); self.assertEqual(r["source_identity_error_count"],1)
+    def test_source_fields_preserved(self):
+        a=src("1"); b=translated(a); b["topic"]="wrong"
+        r=audit_vocabulary({"entries":[a]},{"entries":[b]})
+        self.assertFalse(r["data_completion"]); self.assertEqual(r["translated_source_field_mismatch_count"],1)
+    def test_partial_translation_is_not_corruption(self):
+        rows=[src("1"),src("2")]
+        r=audit_vocabulary({"entries":rows},{"entries":[translated(rows[0])]})
+        self.assertTrue(r["data_completion"]); self.assertEqual(r["translated_missing_source_ids_count"],1)
+        self.assertFalse(r["semantic_completion"])
+    def test_missing_meaning_fails(self):
+        a=src("1"); r=audit_vocabulary({"entries":[a]},{"entries":[translated(a,meaning="")]})
+        self.assertFalse(r["data_completion"])
+    def test_review_sample_deterministic_and_stratified(self):
+        rows=[translated(src("a","Animals","Mammals")),translated(src("b","Animals","Birds")),
+              translated(src("c","Food","Fruit")),translated(src("d","Food","Vegetables"))]
+        x=build_review_sample(rows,3,"fixed")
+        self.assertEqual(x,build_review_sample(rows,3,"fixed"))
+        self.assertGreaterEqual(len({r["topic"] for r in x}),2)
+    def test_needs_review_prioritized(self):
+        rows=[translated(src("1"),"needs_review"),translated(src("2")),translated(src("3"))]
+        self.assertEqual(build_review_sample(rows,1)[0]["translation_status"],"needs_review")
+
+if __name__=="__main__": unittest.main()
