@@ -76,6 +76,11 @@ def merge_worker_outputs(
     result = {**source, "entries": [merged[row_id] for row_id in source_ids]}
     output_path.parent.mkdir(parents=True, exist_ok=True)
     temporary = output_path.with_name(output_path.name + ".tmp")
-    temporary.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    serialized = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
+    temporary.write_text(serialized, encoding="utf-8")
     temporary.replace(output_path)
-    return {"source_entries": len(source_rows), "merged_translations": len(claimed), "output": str(output_path)}
+    return {
+        "source_entries": len(source_rows),
+        "merged_translations": len(claimed),
+        "output": str(output_path),
+    }
