@@ -146,6 +146,15 @@ jobs:
         with:
           ref: ${{ github.ref }}
 
+      - name: Download immutable source vocabulary
+        uses: actions/download-artifact@v7
+        with:
+          name: oxford-vocabulary-full
+          path: data/source
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+
       - name: Download all worker outputs
         uses: actions/download-artifact@v7
         with:
