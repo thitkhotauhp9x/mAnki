@@ -23,11 +23,13 @@ def _entry_pos(entry: Tag) -> str | None:
 
 
 def _sense_nodes(entry: Tag) -> list[Tag]:
-    # Oxford pages commonly use li.sense; the class fallback accommodates
-    # dictionary page variants while excluding nested duplicate sense nodes.
+    # Current Oxford OALD markup places the POS/headword in div.entry and
+    # the corresponding ol.senses_multiple as its next sibling.
     nodes = entry.select("li.sense")
     if not nodes:
-        nodes = entry.select(".sense")
+        sense_list = entry.find_next_sibling("ol", class_="senses_multiple")
+        if sense_list is not None:
+            nodes = sense_list.select("li.sense")
     return [node for node in nodes if isinstance(node, Tag)]
 
 
@@ -63,7 +65,9 @@ def parse_oxford_entry(html: str, source: SourceWord) -> list[OxfordSense] | Ext
         )
 
     soup = BeautifulSoup(html, "html.parser")
-    entries = soup.select(".entry")
+    # Restrict to the main dictionary entry area when present; related entries
+    # elsewhere on the page must not be mixed into the requested headword.
+    entries = soup.select("#entryContent .entry") or soup.select(".entry")
     if not entries:
         return ExtractionFailure(
             source_row_id=source.source_row_id,

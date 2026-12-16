@@ -18,6 +18,16 @@ def source(pos: str | None = "verb") -> SourceWord:
     )
 
 
+def test_fixture_uses_oxford_sibling_sense_list_layout() -> None:
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(FIXTURE.read_text(encoding="utf-8"), "html.parser")
+    entry = soup.select_one("#entryContent > .entry")
+    assert entry is not None
+    assert entry.select("li.sense") == []
+    assert entry.find_next_sibling("ol", class_="senses_multiple") is not None
+
+
 def test_extracts_all_senses_for_matching_pos_only() -> None:
     result = parse_oxford_entry(FIXTURE.read_text(encoding="utf-8"), source())
     assert isinstance(result, list)
