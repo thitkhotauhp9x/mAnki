@@ -23,6 +23,7 @@ def build_parser() -> argparse.ArgumentParser:
     translate.add_argument("--model")
     translate.add_argument("--base-url")
     translate.add_argument("--limit", type=int, default=0)
+    translate.add_argument("--start-index", type=int, default=0)
     translate.add_argument("--retry-failed", action="store_true")
     translate.add_argument("--checkpoint-interval", type=int, default=100)
     return parser
@@ -33,6 +34,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.limit < 0:
         parser.error("--limit must be >= 0")
+    if args.start_index < 0:
+        parser.error("--start-index must be >= 0")
     if args.checkpoint_interval < 1:
         parser.error("--checkpoint-interval must be >= 1")
     if not args.input_json.is_file():
@@ -49,6 +52,7 @@ def main() -> None:
         output_path,
         translator,
         limit=args.limit,
+        start_index=args.start_index,
         retry_failed=args.retry_failed,
         checkpoint_interval=args.checkpoint_interval,
     )
