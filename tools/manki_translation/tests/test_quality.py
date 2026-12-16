@@ -40,4 +40,20 @@ class QualityTests(unittest.TestCase):
         rows=[translated(src("1"),"needs_review"),translated(src("2")),translated(src("3"))]
         self.assertEqual(build_review_sample(rows,1)[0]["translation_status"],"needs_review")
 
+    def test_untranslated_source_row_is_pending_not_invalid_status(self):
+        source = [src("1"), src("2")]
+        output = [translated(source[0]), dict(source[1])]
+        report = audit_vocabulary({"entries": source}, {"entries": output})
+        self.assertTrue(report["data_completion"])
+        self.assertEqual(report["translation_pending_count"], 1)
+        self.assertEqual(report["invalid_translation_status_count"], 0)
+        self.assertFalse(report["semantic_completion"])
+
+    def test_failed_translation_is_counted_and_not_semantically_complete(self):
+        source = src("1")
+        row = translated(source, status="translation_failed", meaning="")
+        report = audit_vocabulary({"entries": [source]}, {"entries": [row]})
+        self.assertEqual(report["translation_failed_count"], 1)
+        self.assertFalse(report["semantic_completion"])
+
 if __name__=="__main__": unittest.main()
