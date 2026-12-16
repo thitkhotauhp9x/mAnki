@@ -71,6 +71,8 @@ def test_local_translator_uses_context_and_validates_output(monkeypatch):
             return [FakeTensor()]
 
     class FakeTorch:
+        float32 = "float32"
+
         @staticmethod
         def set_num_threads(count):
             captured["threads"] = count
@@ -125,6 +127,8 @@ def test_local_translator_rejects_invalid_meaning(monkeypatch):
         def generate(self, **kwargs): return [FakeTensor()]
 
     class FakeTorch:
+        float32 = "float32"
+
         @staticmethod
         def set_num_threads(count): pass
         @staticmethod
