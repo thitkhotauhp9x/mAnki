@@ -6,7 +6,10 @@ from typing import Any
 
 VALID_CEFR = {"A1", "A2", "B1", "B2", "C1", "C2"}
 VALID_STATUS = {"translated_unreviewed", "needs_review", "translation_failed"}
-SOURCE_FIELDS = ("word", "topic", "category", "word_list", "sublist_id", "word_list_url", "word_url", "cefr_level")
+SOURCE_FIELDS = (
+    "word", "topic", "category", "word_list", "sublist_id",
+    "word_list_url", "word_url", "cefr_level",
+)
 PRESERVED_FIELDS = SOURCE_FIELDS + ("part_of_speech", "part_of_speech_status")
 
 
@@ -89,7 +92,10 @@ def audit_vocabulary(source_payload: dict[str, Any],
     warnings: list[str] = []
     if source_id_errors:
         errors.append("source_identity_errors")
-    if source_payload.get("entry_count") is not None and source_payload["entry_count"] != len(source_rows):
+    if (
+        source_payload.get("entry_count") is not None
+        and source_payload["entry_count"] != len(source_rows)
+    ):
         errors.append("source_entry_count_mismatch")
 
     missing = Counter()
@@ -102,7 +108,10 @@ def audit_vocabulary(source_payload: dict[str, Any],
         if row.get("cefr_level") not in VALID_CEFR:
             invalid_cefr.append(str(row.get("source_row_id")))
         if row.get("part_of_speech") is None or not str(row.get("part_of_speech")).strip():
-            missing_pos.append({k: row.get(k) for k in ("source_row_id", "word", "topic", "category")})
+            missing_pos.append({
+                key: row.get(key)
+                for key in ("source_row_id", "word", "topic", "category")
+            })
     if missing:
         errors.append("source_required_fields_missing")
     if invalid_cefr:
@@ -221,7 +230,11 @@ def audit_vocabulary(source_payload: dict[str, Any],
         "warnings": warnings,
         "data_completion": not errors,
         "semantic_completion": (
-            not missing_ids and not extra_ids and pending_count == 0 and failed_count == 0 and not errors
+            not missing_ids
+            and not extra_ids
+            and pending_count == 0
+            and failed_count == 0
+            and not errors
             and all(r.get("translation_reviewed") is True for r in translated_rows
                     if r.get("translation_status") in {"translated_unreviewed", "needs_review"})
             and not any(r.get("translation_status") == "needs_review" for r in translated_rows)
