@@ -8,11 +8,6 @@ on:
         required: true
         default: "20"
         type: string
-      model:
-        description: "OpenAI API model"
-        required: true
-        default: "gpt-4o-mini"
-        type: string
       vocabulary_run_id:
         description: "GitHub Actions run ID containing the oxford-vocabulary-full artifact"
         required: true
@@ -33,7 +28,7 @@ jobs:
     timeout-minutes: 30
     env:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-      AI_MODEL: ${{ inputs.model }}
+      AI_MODEL: ${{ secrets.AI_MODEL }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -49,7 +44,7 @@ jobs:
         shell: bash
         run: |
           test -n "$OPENAI_API_KEY" || { echo "::error::OPENAI_API_KEY secret is missing or empty"; exit 1; }
-          test -n "$AI_MODEL" || { echo "::error::AI_MODEL input is missing"; exit 1; }
+          test -n "$AI_MODEL" || { echo "::error::AI_MODEL secret is missing or empty"; exit 1; }
           echo "Required API configuration is present."
 
       - name: Download Oxford vocabulary artifact
