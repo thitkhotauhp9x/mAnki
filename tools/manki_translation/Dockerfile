@@ -9,8 +9,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     LOCAL_TORCH_THREADS=2
 
 WORKDIR /app
-COPY tools/manki_translation/pyproject.toml /app/pyproject.toml
-COPY tools/manki_translation/manki_translation /app/manki_translation
+COPY pyproject.toml /app/pyproject.toml
+COPY manki_translation /app/manki_translation
 
 RUN python -m pip install --no-cache-dir --upgrade pip \
     && python -m pip install --no-cache-dir \
