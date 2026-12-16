@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "manki-translation"
-version = "0.2.0"
+version = "0.3.0"
 description = "Context-aware translation of existing mAnki vocabulary JSON"
 requires-python = ">=3.12"
 dependencies = [
@@ -14,6 +14,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+local = [
+  "torch>=2.6,<2.7",
+  "transformers>=4.48,<4.50",
+  "accelerate>=1.2,<2",
+]
 test = ["pytest>=8.3,<9", "pytest-cov>=6,<7"]
 
 [project.scripts]
