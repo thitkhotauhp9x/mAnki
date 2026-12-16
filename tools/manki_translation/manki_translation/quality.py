@@ -1,0 +1,213 @@
+"""Read-only quality checks for source and translated Oxford vocabulary data."""
+from __future__ import annotations
+import hashlib
+from collections import Counter, defaultdict
+from typing import Any
+
+VALID_CEFR = {"A1", "A2", "B1", "B2", "C1", "C2"}
+VALID_STATUS = {"translated_unreviewed", "needs_review", "translation_failed"}
+SOURCE_FIELDS = ("word", "topic", "category", "word_list", "sublist_id", "word_list_url", "word_url", "cefr_level")
+PRESERVED_FIELDS = SOURCE_FIELDS + ("part_of_speech",)
+
+
+def _get_entries(payload: dict[str, Any], label: str) -> list[dict[str, Any]]:
+    if not isinstance(payload, dict) or not isinstance(payload.get("entries"), list):
+        raise ValueError(f"{label} must contain an entries array")
+    if any(not isinstance(row, dict) for row in payload["entries"]):
+        raise ValueError(f"{label}.entries must contain objects only")
+    return payload["entries"]
+
+
+def _index(rows: list[dict[str, Any]]) -> tuple[dict[str, dict], list[str]]:
+    indexed: dict[str, dict] = {}
+    errors: list[str] = []
+    for i, row in enumerate(rows):
+        value = row.get("source_row_id")
+        if value is None or not str(value).strip():
+            errors.append(f"missing-at-index:{i}")
+            continue
+        key = str(value)
+        if key in indexed:
+            errors.append(f"duplicate:{key}")
+        else:
+            indexed[key] = row
+    return indexed, errors
+
+
+def _rank(seed: str, row_id: str) -> str:
+    return hashlib.sha256(f"{seed}:{row_id}".encode()).hexdigest()
+
+
+def build_review_sample(entries: list[dict[str, Any]], sample_size: int = 100,
+                        seed: str = "manki-m3-6") -> list[dict[str, Any]]:
+    """Prioritize needs_review, then round-robin translated rows across Topic/Category."""
+    if sample_size < 0:
+        raise ValueError("sample_size must be >= 0")
+    priority = [r for r in entries if r.get("translation_status") == "needs_review"]
+    strata: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for row in entries:
+        if row.get("translation_status") == "translated_unreviewed":
+            strata[(str(row.get("topic") or ""), str(row.get("category") or ""))].append(row)
+    for rows in strata.values():
+        rows.sort(key=lambda r: _rank(seed, str(r.get("source_row_id", ""))))
+    selected = {str(r["source_row_id"]): r for r in priority if r.get("source_row_id") is not None}
+    remaining = max(0, sample_size - len(selected))
+    keys = sorted(strata)
+    cursor = 0
+    while remaining and keys:
+        progressed = False
+        for key in keys:
+            if cursor < len(strata[key]):
+                row = strata[key][cursor]
+                row_id = str(row.get("source_row_id", ""))
+                if row_id and row_id not in selected:
+                    selected[row_id] = row
+                    remaining -= 1
+                    progressed = True
+                    if not remaining:
+                        break
+        if not progressed:
+            break
+        cursor += 1
+    fields = ("source_row_id", "word", "meaning_vi", "part_of_speech", "topic",
+              "category", "cefr_level", "translation_status",
+              "translation_review_reason", "translation_reviewed")
+    result = [{field: row.get(field) for field in fields} for row in selected.values()]
+    return sorted(result, key=lambda r: (r["translation_status"] != "needs_review",
+                                         str(r["topic"] or ""), str(r["category"] or ""),
+                                         str(r["source_row_id"] or "")))
+
+
+def audit_vocabulary(source_payload: dict[str, Any],
+                     translated_payload: dict[str, Any] | None = None,
+                     review_sample_size: int = 100,
+                     seed: str = "manki-m3-6") -> dict[str, Any]:
+    """Audit integrity and metadata. This function never mutates either input."""
+    source_rows = _get_entries(source_payload, "source")
+    source_by_id, source_id_errors = _index(source_rows)
+    errors: list[str] = []
+    warnings: list[str] = []
+    if source_id_errors:
+        errors.append("source_identity_errors")
+    if source_payload.get("entry_count") is not None and source_payload["entry_count"] != len(source_rows):
+        errors.append("source_entry_count_mismatch")
+
+    missing = Counter()
+    missing_pos = []
+    invalid_cefr = []
+    for row in source_rows:
+        for field in SOURCE_FIELDS:
+            if row.get(field) is None or not str(row.get(field)).strip():
+                missing[field] += 1
+        if row.get("cefr_level") not in VALID_CEFR:
+            invalid_cefr.append(str(row.get("source_row_id")))
+        if row.get("part_of_speech") is None or not str(row.get("part_of_speech")).strip():
+            missing_pos.append({k: row.get(k) for k in ("source_row_id", "word", "topic", "category")})
+    if missing:
+        errors.append("source_required_fields_missing")
+    if invalid_cefr:
+        errors.append("source_invalid_cefr")
+    if missing_pos:
+        warnings.append("source_part_of_speech_missing")
+
+    report: dict[str, Any] = {
+        "source_entries": len(source_rows),
+        "source_unique_ids": len(source_by_id),
+        "source_identity_error_count": len(source_id_errors),
+        "source_missing_required_fields": dict(missing),
+        "source_invalid_cefr_count": len(invalid_cefr),
+        "source_missing_pos_count": len(missing_pos),
+        "source_missing_pos_rows": missing_pos,
+        "topic_count": len({r.get("topic") for r in source_rows}),
+        "category_count": len({r.get("category") for r in source_rows}),
+        "errors": errors,
+        "warnings": warnings,
+        "data_completion": not errors,
+        "semantic_completion": False,
+        "translated_entries": 0,
+        "translation_status_counts": {},
+        "review_sample": [],
+    }
+    if translated_payload is None:
+        return report
+
+    translated_rows = _get_entries(translated_payload, "translated")
+    translated_by_id, translated_id_errors = _index(translated_rows)
+    if translated_id_errors:
+        errors.append("translated_identity_errors")
+    missing_ids = sorted(set(source_by_id) - set(translated_by_id))
+    extra_ids = sorted(set(translated_by_id) - set(source_by_id))
+    if extra_ids:
+        errors.append("translated_unknown_source_ids")
+
+    changed_fields = []
+    invalid_status = []
+    missing_meaning = []
+    missing_hash = []
+    invalid_usage = []
+    status_counts = Counter()
+    reviewed_count = 0
+    for row_id, row in translated_by_id.items():
+        original = source_by_id.get(row_id)
+        if original is None:
+            continue
+        for field in PRESERVED_FIELDS:
+            if row.get(field) != original.get(field):
+                changed_fields.append({"source_row_id": row_id, "field": field})
+        status = row.get("translation_status")
+        status_counts[str(status) if status is not None else "<missing>"] += 1
+        if status is not None and status not in VALID_STATUS:
+            invalid_status.append(row_id)
+        if status in {"translated_unreviewed", "needs_review"}:
+            if not isinstance(row.get("meaning_vi"), str) or not row["meaning_vi"].strip():
+                missing_meaning.append(row_id)
+            if not row.get("translation_source_hash"):
+                missing_hash.append(row_id)
+            if row.get("translation_reviewed") is True:
+                reviewed_count += 1
+            if row.get("translation_reviewed") not in (False, None):
+                invalid_status.append(row_id)
+        usage = row.get("translation_usage")
+        if usage is not None and (not isinstance(usage, dict) or any(
+            not isinstance(usage.get(k, 0), int) or usage.get(k, 0) < 0
+            for k in ("prompt_tokens", "completion_tokens", "total_tokens", "cached_tokens")
+        )):
+            invalid_usage.append(row_id)
+
+    for condition, name in (
+        (changed_fields, "translated_source_fields_changed"),
+        (invalid_status, "invalid_translation_status_or_review_flag"),
+        (missing_meaning, "translated_rows_missing_meaning"),
+        (missing_hash, "translated_rows_missing_source_hash"),
+        (invalid_usage, "invalid_translation_usage"),
+    ):
+        if condition:
+            errors.append(name)
+    if missing_ids:
+        warnings.append("source_rows_not_yet_translated")
+
+    report.update({
+        "translated_entries": len(translated_rows),
+        "translated_unique_ids": len(translated_by_id),
+        "translated_missing_source_ids_count": len(missing_ids),
+        "translated_extra_ids_count": len(extra_ids),
+        "translated_source_field_mismatch_count": len(changed_fields),
+        "translated_source_field_mismatches": changed_fields[:100],
+        "invalid_translation_status_count": len(invalid_status),
+        "translated_missing_meaning_count": len(missing_meaning),
+        "translated_missing_source_hash_count": len(missing_hash),
+        "invalid_translation_usage_count": len(invalid_usage),
+        "translation_status_counts": dict(status_counts),
+        "translation_reviewed_count": reviewed_count,
+        "review_sample": build_review_sample(translated_rows, review_sample_size, seed),
+        "errors": errors,
+        "warnings": warnings,
+        "data_completion": not errors,
+        "semantic_completion": (
+            not missing_ids and not extra_ids and not errors
+            and all(r.get("translation_reviewed") is True for r in translated_rows
+                    if r.get("translation_status") in {"translated_unreviewed", "needs_review"})
+            and not any(r.get("translation_status") == "needs_review" for r in translated_rows)
+        ),
+    })
+    return report
