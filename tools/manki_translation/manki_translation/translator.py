@@ -180,13 +180,10 @@ def _read_journal(path: Path) -> list[dict]:
     records: list[dict] = []
     valid_bytes = 0
     for index, encoded_line in enumerate(lines):
-        line = encoded_line.decode("utf-8").strip()
-        if not line:
-            valid_bytes += len(encoded_line)
-            continue
         try:
-            record = json.loads(line)
-        except json.JSONDecodeError:
+            line = encoded_line.decode("utf-8").strip()
+            record = json.loads(line) if line else None
+        except (UnicodeDecodeError, json.JSONDecodeError):
             if index == len(lines) - 1:
                 # Remove a torn final append before accepting new journal records.
                 with path.open("r+b") as stream:
@@ -195,6 +192,9 @@ def _read_journal(path: Path) -> list[dict]:
                     os.fsync(stream.fileno())
                 break
             raise ValueError(f"Corrupt translation journal at line {index + 1}")
+        if not line:
+            valid_bytes += len(encoded_line)
+            continue
         if not isinstance(record, dict) or not record.get("source_row_id"):
             raise ValueError(f"Invalid translation journal record at line {index + 1}")
         records.append(record)
@@ -204,8 +204,16 @@ def _read_journal(path: Path) -> list[dict]:
 
 def _append_journal(path: Path, record: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    encoded = json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n"
-    with path.open("a", encoding="utf-8") as stream:
+    encoded = (json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\\n").encode("utf-8")
+    with path.open("a+b") as stream:
+        stream.seek(0, os.SEEK_END)
+        size = stream.tell()
+        if size:
+            stream.seek(-1, os.SEEK_END)
+            if stream.read(1) != b"\\n":
+                stream.seek(0, os.SEEK_END)
+                stream.write(b"\\n")
+        stream.seek(0, os.SEEK_END)
         stream.write(encoded)
         stream.flush()
         os.fsync(stream.fileno())
