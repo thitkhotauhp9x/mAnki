@@ -59,6 +59,7 @@ def test_api_failure_is_recorded_and_retry_is_explicit(tmp_path):
 
     class FailingTranslator:
         model = "test-model"
+
         def translate_one(self, row):
             raise RuntimeError("temporary API failure")
 
