@@ -7,7 +7,7 @@ from typing import Any
 VALID_CEFR = {"A1", "A2", "B1", "B2", "C1", "C2"}
 VALID_STATUS = {"translated_unreviewed", "needs_review", "translation_failed"}
 SOURCE_FIELDS = ("word", "topic", "category", "word_list", "sublist_id", "word_list_url", "word_url", "cefr_level")
-PRESERVED_FIELDS = SOURCE_FIELDS + ("part_of_speech",)
+PRESERVED_FIELDS = SOURCE_FIELDS + ("part_of_speech", "part_of_speech_status")
 
 
 def _get_entries(payload: dict[str, Any], label: str) -> list[dict[str, Any]]:
@@ -43,7 +43,7 @@ def build_review_sample(entries: list[dict[str, Any]], sample_size: int = 100,
     """Prioritize needs_review, then round-robin translated rows across Topic/Category."""
     if sample_size < 0:
         raise ValueError("sample_size must be >= 0")
-    priority = [r for r in entries if r.get("translation_status") == "needs_review"]
+    priority = [r for r in entries if r.get("translation_status") == "needs_review"][:sample_size]
     strata: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for row in entries:
         if row.get("translation_status") == "translated_unreviewed":
@@ -156,7 +156,7 @@ def audit_vocabulary(source_payload: dict[str, Any],
                 changed_fields.append({"source_row_id": row_id, "field": field})
         status = row.get("translation_status")
         status_counts[str(status) if status is not None else "<missing>"] += 1
-        if status is not None and status not in VALID_STATUS:
+        if status not in VALID_STATUS:
             invalid_status.append(row_id)
         if status in {"translated_unreviewed", "needs_review"}:
             if not isinstance(row.get("meaning_vi"), str) or not row["meaning_vi"].strip():
