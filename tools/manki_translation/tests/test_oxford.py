@@ -28,10 +28,13 @@ def test_extracts_all_senses_for_matching_pos_only() -> None:
     assert result[0].part_of_speech == "verb"
 
 
-def test_does_not_mix_other_parts_of_speech() -> None:
+def test_extracts_only_the_requested_part_of_speech() -> None:
     result = parse_oxford_entry(FIXTURE.read_text(encoding="utf-8"), source("noun"))
-    assert isinstance(result, ExtractionFailure)
-    assert result.status == "no_matching_entry"
+    assert isinstance(result, list)
+    assert len(result) == 1
+    assert result[0].part_of_speech == "noun"
+    assert result[0].definition_en == "a complete lack of care or control"
+    assert all(item.part_of_speech == "noun" for item in result)
 
 
 def test_missing_pos_is_not_inferred() -> None:
