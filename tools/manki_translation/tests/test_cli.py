@@ -122,3 +122,98 @@ def test_changed_semantic_context_invalidates_previous_translation(tmp_path):
     assert second["translated_this_run"] == 1
     assert saved["meaning_vi"] == "bờ sông"
     assert saved["topic"] == "Geography"
+
+
+def test_jsonl_journal_recovers_uncheckpointed_translation(tmp_path):
+    from manki_translation.translator import _append_journal, _journal_path
+    import hashlib
+    from manki_translation.models import translation_context
+
+    source, output = tmp_path / "vocabulary.json", tmp_path / "translated.json"
+    row = {
+        "source_row_id": "finance:1", "word": "bank", "topic": "Money",
+        "category": "Finance", "part_of_speech": "noun", "cefr_level": "B1",
+    }
+    source.write_text(json.dumps({"entries": [row]}), encoding="utf-8")
+    context_hash = hashlib.sha256(json.dumps(
+        translation_context(row), ensure_ascii=False, sort_keys=True
+    ).encode("utf-8")).hexdigest()
+    journal = _journal_path(output)
+    _append_journal(journal, {
+        "source_row_id": "finance:1",
+        "source_hash": context_hash,
+        "result": {
+            **row,
+            "meaning_vi": "ngân hàng",
+            "translation_status": "translated_unreviewed",
+            "translation_source_hash": context_hash,
+        },
+    })
+
+    class MustNotTranslate(FakeTranslator):
+        def translate_one(self, row):
+            raise AssertionError("Recovered row should not call the API")
+
+    report = translate_vocabulary(source, output, MustNotTranslate())
+    saved = json.loads(output.read_text(encoding="utf-8"))
+
+    assert report["translated_this_run"] == 0
+    assert report["skipped_existing"] == 1
+    assert saved["entries"][0]["meaning_vi"] == "ngân hàng"
+    assert journal.read_text(encoding="utf-8") == ""
+
+
+def test_checkpoint_interval_batches_output_writes(tmp_path, monkeypatch):
+    import manki_translation.translator as module
+
+    source, output = tmp_path / "vocabulary.json", tmp_path / "translated.json"
+    rows = [{
+        "source_row_id": f"row-{index}", "word": f"word-{index}",
+        "topic": "General", "category": "Other",
+    } for index in range(5)]
+    source.write_text(json.dumps({"entries": rows}), encoding="utf-8")
+
+    writes = []
+    real_atomic_write = module._atomic_write
+
+    def counted_write(path, payload):
+        writes.append(path)
+        real_atomic_write(path, payload)
+
+    monkeypatch.setattr(module, "_atomic_write", counted_write)
+    class BatchTranslator:
+        model = "test-model"
+        def translate_one(self, row):
+            return {
+                "meaning_vi": "nghĩa",
+                "translation_status": "translated_unreviewed",
+                "translation_model": self.model,
+                "translation_reviewed": False,
+                "translation_review_reason": None,
+                "translation_usage": {
+                    "prompt_tokens": 10, "completion_tokens": 2,
+                    "total_tokens": 12, "cached_tokens": 0,
+                },
+            }
+
+    report = translate_vocabulary(
+        source, output, BatchTranslator(), checkpoint_interval=2
+    )
+
+    assert report["translated_this_run"] == 5
+    assert report["checkpoints_written"] == 3
+    assert len(writes) == 3
+    assert report["token_usage_this_run"]["total_tokens"] == 60
+    assert json.loads(output.read_text(encoding="utf-8"))["translation"]["usage"]["total_tokens"] == 60
+
+
+def test_journal_ignores_truncated_last_line(tmp_path):
+    from manki_translation.translator import _read_journal
+
+    journal = tmp_path / "translation.journal.jsonl"
+    journal.write_text(
+        json.dumps({"source_row_id": "row-1", "result": {}}) + "\\n" + '{"source_row_id":',
+        encoding="utf-8",
+    )
+
+    assert len(_read_journal(journal)) == 1
