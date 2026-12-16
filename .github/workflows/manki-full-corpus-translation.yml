@@ -90,8 +90,8 @@ jobs:
       - name: Restore prior shard rows
         run: |
           mkdir -p data/shards
-          if [ -f "data/resume/shard-$(printf '%02d' "$SHARD_INDEX").json" ]; then
-            cp "data/resume/shard-$(printf '%02d' "$SHARD_INDEX").json" "data/shards/full-shard-$SHARD_INDEX.json"
+          if [ -f "data/resume/shard-$SHARD_INDEX.json" ]; then
+            cp "data/resume/shard-$SHARD_INDEX.json" "data/shards/full-shard-$SHARD_INDEX.json"
             echo "Restored previous shard checkpoint."
           else
             echo "No prior shard artifact; starting this shard from source."
@@ -134,7 +134,18 @@ jobs:
           rows = json.loads(full.read_text(encoding="utf-8"))["entries"]
           start, count = shard * 2000, min(2000, 30731 - shard * 2000)
           selected = rows[start:start + count]
-          Path(f"data/shards/shard-{shard:02d}.json").write_text(
+          if len(selected) != count:
+              raise SystemExit(
+                  f"Shard {shard}: expected {count} rows from checkpoint, got {len(selected)}"
+              )
+          expected_ids = {
+              str(row["source_row_id"])
+              for row in json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))["entries"][start:start + count]
+          }
+          selected_ids = [str(row.get("source_row_id", "")) for row in selected]
+          if len(selected_ids) != len(set(selected_ids)) or set(selected_ids) != expected_ids:
+              raise SystemExit(f"Shard {shard}: checkpoint source_row_id integrity check failed")
+          Path(f"data/shards/shard-{shard}.json").write_text(
               json.dumps({"entries": selected}, ensure_ascii=False, indent=2) + "\n",
               encoding="utf-8")
           PY
@@ -189,7 +200,7 @@ jobs:
           source_rows = source["entries"]
           merged_by_id, missing_shards = {}, []
           for shard in range(16):
-              path = Path(f"data/shards/shard-{shard:02d}.json")
+              path = Path(f"data/shards/shard-{shard}.json")
               if not path.is_file():
                   missing_shards.append(shard)
                   continue
