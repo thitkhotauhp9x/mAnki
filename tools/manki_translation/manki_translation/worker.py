@@ -50,7 +50,9 @@ def _apply_worker(worker_index: int, path: str | Path, source_rows: list[dict],
     local_rows = [row for row in rows if row.get("translation_provider") == "local"]
     actual = [str(row.get("source_row_id", "")) for row in local_rows]
     if set(actual) != expected or len(actual) != len(expected):
-        raise ValueError(\n            f"Worker {worker_index} shard mismatch: expected {sorted(expected)}, got {actual}"\n        )
+        raise ValueError(
+            f"Worker {worker_index} shard mismatch: expected {sorted(expected)}, got {actual}"
+        )
     overlap = claimed.intersection(actual)
     if overlap:
         raise ValueError(f"Duplicate worker translations: {sorted(overlap)}")
@@ -75,10 +77,16 @@ def merge_worker_outputs(source_path: str | Path, worker_paths: Sequence[str | P
     merged = {str(row["source_row_id"]): dict(row) for row in source_rows}
     claimed: set[str] = set()
     for worker_index, worker_path in enumerate(worker_paths):
-        _apply_worker(\n            worker_index, worker_path, source_rows, source_ids, merged, claimed, worker_size\n        )
+        _apply_worker(
+            worker_index, worker_path, source_rows, source_ids, merged, claimed, worker_size
+        )
     expected_count = min(len(source_rows), len(worker_paths) * worker_size)
     if len(claimed) != expected_count:
         raise ValueError(f"Expected {expected_count} translated records, got {len(claimed)}")
     result = {**source, "entries": [merged[row_id] for row_id in source_ids]}
     _write_merged_output(Path(output_path), result)
-    return {\n        "source_entries": len(source_rows),\n        "merged_translations": len(claimed),\n        "output": str(output_path),\n    }
+    return {
+        "source_entries": len(source_rows),
+        "merged_translations": len(claimed),
+        "output": str(output_path),
+    }
