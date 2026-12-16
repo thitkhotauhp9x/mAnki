@@ -116,7 +116,10 @@ def _audit_source(source_payload: dict[str, Any], source_rows: list[dict[str, An
                   ) -> tuple[dict[str, Any], list[str], list[str]]:
     errors = ["source_identity_errors"] if source_id_errors else []
     warnings: list[str] = []
-    if (source_payload.get("entry_count") is not None\n            and source_payload["entry_count"] != len(source_rows)):
+    if (
+        source_payload.get("entry_count") is not None
+        and source_payload["entry_count"] != len(source_rows)
+    ):
         errors.append("source_entry_count_mismatch")
     missing: Counter[str] = Counter()
     missing_pos = []
@@ -128,7 +131,10 @@ def _audit_source(source_payload: dict[str, Any], source_rows: list[dict[str, An
         if row.get("cefr_level") not in VALID_CEFR:
             invalid_cefr.append(str(row.get("source_row_id")))
         if row.get("part_of_speech") is None or not str(row.get("part_of_speech")).strip():
-            missing_pos.append({\n                key: row.get(key)\n                for key in ("source_row_id", "word", "topic", "category")\n            })
+            missing_pos.append({
+                key: row.get(key)
+                for key in ("source_row_id", "word", "topic", "category")
+            })
     if missing:
         errors.append("source_required_fields_missing")
     if invalid_cefr:
