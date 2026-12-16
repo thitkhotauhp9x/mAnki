@@ -1,4 +1,4 @@
-"""CLI for context-aware translation of the existing vocabulary JSON."""
+"""CLI for context-aware vocabulary translation."""
 from __future__ import annotations
 
 import argparse
@@ -16,10 +16,11 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     translate = commands.add_parser(
         "translate",
-        help="Translate existing vocabulary JSON using POS, topic and category",
+        help="Translate existing vocabulary JSON using a selected backend",
     )
     translate.add_argument("--input-json", type=Path, required=True)
     translate.add_argument("--output-json", type=Path)
+    translate.add_argument("--backend", choices=("openai", "local"), default=None)
     translate.add_argument("--model")
     translate.add_argument("--base-url")
     translate.add_argument("--limit", type=int, default=0)
@@ -43,10 +44,18 @@ def main() -> None:
 
     load_dotenv()
     output_path = args.output_json or args.input_json.with_name("vocabulary_translated.json")
-    translator = OpenAITranslator(
-        model=args.model or os.getenv("AI_MODEL"),
-        base_url=args.base_url or os.getenv("AI_BASE_URL"),
-    )
+    backend = args.backend or os.getenv("AI_BACKEND", "openai")
+
+    if backend == "local":
+        # Import lazily so the existing OpenAI-only installation stays lightweight.
+        from .local_translator import LocalMarianTranslator
+        translator = LocalMarianTranslator(model=args.model)
+    else:
+        translator = OpenAITranslator(
+            model=args.model or os.getenv("AI_MODEL"),
+            base_url=args.base_url or os.getenv("AI_BASE_URL"),
+        )
+
     report = translate_vocabulary(
         args.input_json,
         output_path,
