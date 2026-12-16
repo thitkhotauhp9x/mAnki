@@ -111,3 +111,40 @@ def test_invalid_model_response_fails_after_configured_attempts():
 def test_zero_retries_is_rejected():
     with pytest.raises(ValueError, match="max_retries must be >= 1"):
         OpenAITranslator(model="test-model", client=fake_client(FakeCompletions([])), max_retries=0)
+
+
+
+def test_prompt_requires_exact_translation_output_keys():
+    completions = FakeCompletions([json.dumps({
+        "meaning_vi": "tiếng be be của cừu",
+        "needs_review": False,
+        "review_reason": None,
+    })])
+    translator = OpenAITranslator(
+        model="test-model", client=fake_client(completions), sleep=lambda _: None
+    )
+
+    translator.translate_one({"word": "baa", "topic": "Animals", "category": "Animal sounds"})
+
+    messages = completions.calls[0]["messages"]
+    system_prompt = messages[0]["content"]
+    user_prompt = messages[1]["content"]
+    assert '"meaning_vi"' in system_prompt
+    assert '"needs_review"' in system_prompt
+    assert '"review_reason"' in system_prompt
+    assert 'không dùng "translation"' in system_prompt
+    assert "Không được dùng khóa translation." in user_prompt
+
+
+def test_translation_alias_is_rejected_by_strict_schema():
+    completions = FakeCompletions([json.dumps({
+        "translation": "tiếng be be của cừu",
+        "needs_review": False,
+    })])
+    translator = OpenAITranslator(
+        model="test-model", client=fake_client(completions),
+        max_retries=1, sleep=lambda _: None,
+    )
+
+    with pytest.raises(RuntimeError, match="Translation failed after 1 attempts"):
+        translator.translate_one({"word": "baa", "topic": "Animals", "category": "Animal sounds"})
