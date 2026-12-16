@@ -1,4 +1,4 @@
-name: mAnki Local Docker Translation Smoke Test
+name: mAnki Local Docker Translation Pilot (2 entries per worker)
 
 on:
   workflow_dispatch:
@@ -9,9 +9,9 @@ on:
         default: "49643429616"
         type: string
       limit:
-        description: "Small benchmark sample; 1-10 for initial validation"
+        description: "Exactly 2 vocabulary entries per worker for the initial pilot"
         required: true
-        default: "5"
+        default: "2"
         type: string
 
 permissions:
@@ -59,8 +59,8 @@ jobs:
           assert all(ids) and len(set(ids)) == len(ids), "Missing or duplicate source_row_id"
           import os
           limit = int(os.environ["BENCHMARK_LIMIT"])
-          assert 1 <= limit <= 10, "Initial benchmark is restricted to 1-10 entries"
-          print(f"Source PASS: {len(rows)} entries; benchmark size: {limit}")
+          assert limit == 2, "Each pilot worker must process exactly 2 entries"
+          print(f"Source PASS: {len(rows)} entries; worker batch size: {limit}")
           PY
 
       - name: Build local CPU Docker image
@@ -82,7 +82,7 @@ jobs:
               --input-json /data/source/vocabulary.json \
               --output-json /data/output/vocabulary-local-smoke.json \
               --limit "$BENCHMARK_LIMIT" \
-              --checkpoint-interval 1
+              --checkpoint-interval 250
 
       - name: Validate local results and source immutability
         run: |
@@ -94,7 +94,7 @@ jobs:
           assert len(source["entries"]) == len(output["entries"]) == 30731
           local_rows = [r for r in output["entries"] if r.get("translation_provider") == "local"]
           expected = int(__import__("os").environ["BENCHMARK_LIMIT"])
-          assert len(local_rows) == expected, f"Expected {expected} local translations, got {len(local_rows)}"
+          assert len(local_rows) == expected, f"Expected exactly {expected} local translations for this worker, got {len(local_rows)}"
           assert all(isinstance(r.get("meaning_vi"), str) and r["meaning_vi"].strip() for r in local_rows)
           assert len({r["source_row_id"] for r in output["entries"]}) == 30731
           source_ids = [str(r["source_row_id"]) for r in source["entries"]]
@@ -104,7 +104,7 @@ jobs:
               translated = output["entries"][index]
               for field in ("word", "part_of_speech", "topic", "category", "cefr_level"):
                   assert translated.get(field) == original.get(field), f"Source field changed: {field} at row {index}"
-          print(f"PASS: exactly {len(local_rows)} local translations; all 30,731 IDs, order and lexical context preserved")
+          print(f"PASS: worker translated exactly {len(local_rows)} entries; all 30,731 IDs, order and lexical context preserved")
           PY
 
       - name: Upload benchmark evidence
