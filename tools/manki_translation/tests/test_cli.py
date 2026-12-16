@@ -212,7 +212,7 @@ def test_journal_ignores_truncated_last_line(tmp_path):
 
     journal = tmp_path / "translation.journal.jsonl"
     journal.write_text(
-        json.dumps({"source_row_id": "row-1", "result": {}}) + "\\n" + '{"source_row_id":',
+        json.dumps({"source_row_id": "row-1", "result": {}}) + "\n" + '{"source_row_id":',
         encoding="utf-8",
     )
 
