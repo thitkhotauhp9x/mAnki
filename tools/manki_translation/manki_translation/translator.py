@@ -372,6 +372,44 @@ def _failed_translation(
     return updated, "failed", usage, failure
 
 
+def _should_skip_translation(
+    previous: dict, source_hash: str, retry_failed: bool
+) -> bool:
+    same_context = previous.get("translation_source_hash") == source_hash
+    status = previous.get("translation_status")
+    if same_context and status in {"translated_unreviewed", "needs_review"}:
+        return True
+    return same_context and status == "translation_failed" and not retry_failed
+
+
+def _build_failed_translation(
+    source_row: dict,
+    current: dict,
+    source_hash: str,
+    translator: Any,
+    error: Exception,
+) -> tuple[dict, dict[str, int], dict[str, str]]:
+    usage = getattr(error, "usage", {}) or {}
+    error_text = f"{type(error).__name__}: {error}"
+    updated = {
+        **current,
+        "meaning_vi": None,
+        "translation_status": "translation_failed",
+        "translation_model": getattr(translator, "model", None),
+        "translation_reviewed": False,
+        "translation_review_reason": None,
+        "translation_usage": usage,
+        "translation_source_hash": source_hash,
+        "translation_error": error_text,
+    }
+    failure = {
+        "source_row_id": str(source_row["source_row_id"]),
+        "word": str(source_row.get("word", "")),
+        "error": error_text,
+    }
+    return updated, usage, failure
+
+
 def _translate_one_row(
     source_row: dict,
     output_by_id: dict[str, dict],
@@ -382,101 +420,110 @@ def _translate_one_row(
     source_hash = _context_hash(source_row)
     previous = output_by_id.get(row_id, {})
     current = {**previous, **source_row}
-    status = previous.get("translation_status")
-    same_context = previous.get("translation_source_hash") == source_hash
-    if same_context and status in {"translated_unreviewed", "needs_review"}:
-        return None, "skipped", {}, None
-    if same_context and status == "translation_failed" and not retry_failed:
+    if _should_skip_translation(previous, source_hash, retry_failed):
         return None, "skipped", {}, None
     try:
         result = translator.translate_one(source_row)
     except (
-        TranslationError, RuntimeError, ValueError, OSError,
-        TypeError, KeyError, IndexError, AttributeError,
+        TranslationError, RuntimeError, ValueError, OSError, TypeError, KeyError, IndexError
     ) as exc:
-        return _failed_translation(source_row, current, source_hash, translator, exc)
-    usage = result.get("translation_usage") or {}
+        updated, usage, failure = _build_failed_translation(
+            source_row, current, source_hash, translator, exc
+        )
+        return updated, "failed", usage, failure
     updated = {**current, **result, "translation_source_hash": source_hash}
-    return updated, "translated", usage, None
+    return updated, "translated", result.get("translation_usage") or {}, None
 
 
-@dataclass
-class _TranslationRun:
-    source: dict
-    rows: list[dict]
-    output_by_id: dict[str, dict]
-    translator: Any
-    journal: Path
-    output_path: Path
-    checkpoint_interval: int
-    retry_failed: bool
-
-
-@dataclass
-class _TranslationStats:
-    translated: int = 0
-    skipped: int = 0
-    failed: int = 0
-    checkpoint_count: int = 0
-    pending: int = 0
-    run_usage: dict[str, int] = field(default_factory=lambda: {
-        "prompt_tokens": 0,
-        "completion_tokens": 0,
-        "total_tokens": 0,
-        "cached_tokens": 0,
-    })
-    failures: list[dict[str, str]] = field(default_factory=list)
-
-
-def _write_translation_checkpoint(run: _TranslationRun) -> None:
-    _atomic_write(
-        run.output_path,
-        _build_output(run.source, run.output_by_id, run.translator),
-    )
-    _clear_journal(run.journal)
-
-
-def _record_translation(
-    run: _TranslationRun, stats: _TranslationStats, source_row: dict
+def _write_translation_checkpoint(
+    source: dict,
+    *,
+    output_by_id: dict[str, dict],
+    translator: Any,
+    journal: Path,
+    output_path: Path,
+    progress: dict[str, Any],
 ) -> None:
-    updated, outcome, usage, failure = _translate_one_row(
-        source_row, run.output_by_id, run.translator, run.retry_failed
-    )
-    if outcome == "skipped":
-        stats.skipped += 1
-        return
-    stats.run_usage = _add_usage(stats.run_usage, usage)
-    if outcome == "translated":
-        stats.translated += 1
-    else:
-        stats.failed += 1
+    _atomic_write(output_path, _build_output(source, output_by_id, translator))
+    _clear_journal(journal)
+    progress["pending"] = 0
+    progress["checkpoint_count"] += 1
+
+
+def _translate_rows(
+    source: dict,
+    rows: list[dict],
+    *,
+    output_by_id: dict[str, dict],
+    translator: Any,
+    journal: Path,
+    output_path: Path,
+    checkpoint_interval: int,
+    retry_failed: bool,
+) -> dict[str, Any]:
+    progress: dict[str, Any] = {
+        "translated": 0,
+        "skipped": 0,
+        "failed": 0,
+        "checkpoint_count": 0,
+        "pending": 0,
+        "run_usage": {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "cached_tokens": 0,
+        },
+        "failures": [],
+    }
+    for source_row in rows:
+        updated, outcome, usage, failure = _translate_one_row(
+            source_row, output_by_id, translator, retry_failed
+        )
+        if outcome == "skipped":
+            progress["skipped"] += 1
+            continue
+        progress["run_usage"] = _add_usage(progress["run_usage"], usage)
+        progress[outcome] += 1
         if failure is not None:
-            stats.failures.append(failure)
-    if updated is None:
-        raise RuntimeError("Translation outcome did not include an updated row")
-    row_id = str(source_row["source_row_id"])
-    run.output_by_id[row_id] = updated
-    _append_journal(run.journal, {
-        "source_row_id": row_id,
-        "source_hash": updated["translation_source_hash"],
-        "result": updated,
-    })
-    stats.pending += 1
-    if stats.pending >= run.checkpoint_interval:
-        _write_translation_checkpoint(run)
-        stats.pending = 0
-        stats.checkpoint_count += 1
-
-
-def _translate_rows(run: _TranslationRun) -> _TranslationStats:
-    stats = _TranslationStats()
-    for source_row in run.rows:
-        _record_translation(run, stats, source_row)
-    journal_has_data = run.journal.exists() and run.journal.stat().st_size > 0
-    if stats.pending or not run.output_path.exists() or journal_has_data:
-        _write_translation_checkpoint(run)
-        stats.checkpoint_count += 1
-    return stats
+            progress["failures"].append(failure)
+        row_id = str(source_row["source_row_id"])
+        if updated is None:
+            raise RuntimeError("Translation outcome did not include an updated row")
+        output_by_id[row_id] = updated
+        _append_journal(journal, {
+            "source_row_id": row_id,
+            "source_hash": updated["translation_source_hash"],
+            "result": updated,
+        })
+        progress["pending"] += 1
+        if progress["pending"] >= checkpoint_interval:
+            _write_translation_checkpoint(
+                source,
+                output_by_id=output_by_id,
+                translator=translator,
+                journal=journal,
+                output_path=output_path,
+                progress=progress,
+            )
+    if (
+        progress["pending"]
+        or not output_path.exists()
+        or (journal.exists() and journal.stat().st_size > 0)
+    ):
+        _write_translation_checkpoint(
+            source,
+            output_by_id=output_by_id,
+            translator=translator,
+            journal=journal,
+            output_path=output_path,
+            progress=progress,
+        )
+    return {
+        key: progress[key]
+        for key in (
+            "translated", "skipped", "failed", "checkpoint_count", "run_usage", "failures"
+        )
+    }
 
 
 def _translation_report(run: _TranslationRun, stats: _TranslationStats) -> dict[str, Any]:

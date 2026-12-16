@@ -207,10 +207,8 @@ def _inspect_translation_usage(
         issues["invalid_usage"].append(row_id)
 
 
-def _inspect_translations(
-    source_by_id: dict[str, dict], translated_by_id: dict[str, dict]
-) -> dict[str, Any]:
-    issues = {
+def _new_translation_issues() -> dict[str, Any]:
+    return {
         "changed_fields": [],
         "invalid_status": [],
         "missing_meaning": [],
@@ -221,10 +219,52 @@ def _inspect_translations(
         "pending_count": 0,
         "failed_count": 0,
     }
+
+
+def _record_translation_issues(
+    row_id: str, row: dict, original: dict, issues: dict[str, Any]
+) -> None:
+    for field in PRESERVED_FIELDS:
+        if row.get(field) != original.get(field):
+            issues["changed_fields"].append({"source_row_id": row_id, "field": field})
+    status = row.get("translation_status")
+    issues["status_counts"][str(status) if status is not None else "<missing>"] += 1
+    if status is None:
+        issues["pending_count"] += 1
+        return
+    if status not in VALID_STATUS:
+        issues["invalid_status"].append(row_id)
+        return
+    if status == "translation_failed":
+        issues["failed_count"] += 1
+    if status in {"translated_unreviewed", "needs_review"}:
+        if not isinstance(row.get("meaning_vi"), str) or not row["meaning_vi"].strip():
+            issues["missing_meaning"].append(row_id)
+        if not row.get("translation_source_hash"):
+            issues["missing_hash"].append(row_id)
+        if row.get("translation_reviewed") is True:
+            issues["reviewed_count"] += 1
+        if row.get("translation_reviewed") not in (False, None):
+            issues["invalid_status"].append(row_id)
+    usage = row.get("translation_usage")
+    if usage is not None and (
+        not isinstance(usage, dict) or any(
+            not isinstance(usage.get(key, 0), int) or usage.get(key, 0) < 0
+            for key in ("prompt_tokens", "completion_tokens", "total_tokens", "cached_tokens")
+        )
+    ):
+        issues["invalid_usage"].append(row_id)
+
+
+def _inspect_translations(
+    source_by_id: dict[str, dict],
+    translated_by_id: dict[str, dict],
+) -> dict[str, Any]:
+    issues = _new_translation_issues()
     for row_id, row in translated_by_id.items():
         original = source_by_id.get(row_id)
         if original is not None:
-            _inspect_translation_row(row_id, row, original, issues)
+            _record_translation_issues(row_id, row, original, issues)
     return issues
 
 

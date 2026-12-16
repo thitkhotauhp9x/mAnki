@@ -48,9 +48,16 @@ class _WorkerMergeState:
     worker_size: int
 
 
-def _apply_worker(worker_index: int, path: str | Path, state: _WorkerMergeState) -> None:
-    start, end = worker_bounds(len(state.source_rows), worker_index, state.worker_size)
-    expected = set(state.source_ids[start:end])
+def _read_worker_shard(
+    worker_index: int,
+    path: str | Path,
+    *,
+    source_rows: list[dict],
+    source_ids: list[str],
+    worker_size: int,
+) -> tuple[list[dict], list[str]]:
+    start, end = worker_bounds(len(source_rows), worker_index, worker_size)
+    expected = set(source_ids[start:end])
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
     rows = payload.get("entries")
     if not isinstance(rows, list):
@@ -61,22 +68,47 @@ def _apply_worker(worker_index: int, path: str | Path, state: _WorkerMergeState)
         raise ValueError(
             f"Worker {worker_index} shard mismatch: expected {sorted(expected)}, got {actual}"
         )
-    overlap = state.claimed.intersection(actual)
+    return local_rows, actual
+
+
+def _merge_worker_rows(
+    worker_index: int,
+    local_rows: list[dict],
+    actual: list[str],
+    *,
+    merged: dict[str, dict],
+    claimed: set[str],
+) -> None:
+    overlap = claimed.intersection(actual)
     if overlap:
         raise ValueError(f"Duplicate worker translations: {sorted(overlap)}")
-    _merge_local_rows(worker_index, local_rows, state)
-    state.claimed.update(actual)
-
-
-def _merge_local_rows(
-    worker_index: int, rows: list[dict], state: _WorkerMergeState
-) -> None:
-    for row in rows:
+    for row in local_rows:
         row_id = str(row["source_row_id"])
-        original = state.merged[row_id]
-        _validate_worker_row(worker_index, row_id, row, original)
-        state.merged[row_id] = {**original, **row}
+        _validate_worker_row(worker_index, row_id, row, merged[row_id])
+        merged[row_id] = {**merged[row_id], **row}
+    claimed.update(actual)
 
+
+def _apply_worker(
+    worker_index: int,
+    path: str | Path,
+    *,
+    source_rows: list[dict],
+    source_ids: list[str],
+    merged: dict[str, dict],
+    claimed: set[str],
+    worker_size: int,
+) -> None:
+    local_rows, actual = _read_worker_shard(
+        worker_index,
+        path,
+        source_rows=source_rows,
+        source_ids=source_ids,
+        worker_size=worker_size,
+    )
+    _merge_worker_rows(
+        worker_index, local_rows, actual, merged=merged, claimed=claimed
+    )
 
 
 def _write_merged_output(path: Path, payload: dict) -> None:
