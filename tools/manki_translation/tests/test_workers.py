@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from manki_translation.worker import worker_bounds
@@ -43,8 +45,6 @@ def test_cli_worker_index_selects_exact_two_entries():
     assert args.limit == 0
 
 
-import json
-
 
 def _write_worker_file(path, source_rows, translated_ids):
     rows = []
@@ -77,7 +77,10 @@ def test_merge_worker_outputs_combines_disjoint_shards(tmp_path):
     report = merge_worker_outputs(source_path, paths, output_path)
 
     merged = json.loads(output_path.read_text(encoding="utf-8"))
-    translated = [row for row in merged["entries"] if row.get("translation_provider") == "local"]
+    translated = [
+        row for row in merged["entries"]
+        if row.get("translation_provider") == "local"
+    ]
     assert report["merged_translations"] == 4
     assert [row["source_row_id"] for row in translated] == ["0", "1", "2", "3"]
     assert merged["entries"][4] == source_rows[4]
@@ -86,7 +89,10 @@ def test_merge_worker_outputs_combines_disjoint_shards(tmp_path):
 def test_merge_worker_outputs_rejects_wrong_worker_shard(tmp_path):
     from manki_translation.worker import merge_worker_outputs
 
-    source_rows = [{"source_row_id": str(i), "word": f"word{i}"} for i in range(4)]
+    source_rows = [
+        {"source_row_id": str(i), "word": f"word{i}"}
+        for i in range(4)
+    ]
     source_path = tmp_path / "source.json"
     source_path.write_text(json.dumps({"entries": source_rows}), encoding="utf-8")
     worker_path = tmp_path / "worker0.json"
@@ -99,7 +105,10 @@ def test_merge_worker_outputs_rejects_wrong_worker_shard(tmp_path):
 def test_merge_worker_outputs_rejects_modified_source_metadata(tmp_path):
     from manki_translation.worker import merge_worker_outputs
 
-    source_rows = [{"source_row_id": str(i), "word": f"word{i}"} for i in range(2)]
+    source_rows = [
+        {"source_row_id": str(i), "word": f"word{i}"}
+        for i in range(2)
+    ]
     source_path = tmp_path / "source.json"
     source_path.write_text(json.dumps({"entries": source_rows}), encoding="utf-8")
     worker_path = tmp_path / "worker0.json"
