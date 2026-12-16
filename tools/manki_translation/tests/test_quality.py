@@ -72,9 +72,9 @@ class QualityTests(unittest.TestCase):
         report = audit_vocabulary({"entries": [source[0]]}, {"entries": [failed]})
         self.assertFalse(report["translation_completion"])
 
+
 if __name__ == "__main__":
     unittest.main()
-
 
 if __name__ == "__main__":
     unittest.main()
