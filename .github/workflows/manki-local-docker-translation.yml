@@ -136,3 +136,47 @@ jobs:
           path: data/output/worker-${{ matrix.worker_index }}.json
           if-no-files-found: warn
           retention-days: 14
+
+
+  merge-workers:
+    needs: [plan, local-workers]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Download all worker outputs
+        uses: actions/download-artifact@v7
+        with:
+          pattern: manki-local-worker-*-${{ github.run_id }}
+          path: worker-results
+          merge-multiple: true
+
+      - name: Validate and merge worker outputs
+        env:
+          WORKER_COUNT: ${{ inputs.worker_count }}
+        run: |
+          export PYTHONPATH="$GITHUB_WORKSPACE/tools/manki_translation"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from manki_translation.worker import merge_worker_outputs
+          count = int(os.environ["WORKER_COUNT"])
+          worker_files = [Path("worker-results") / f"worker-{index}.json" for index in range(count)]
+          missing = [str(path) for path in worker_files if not path.is_file()]
+          if missing:
+              raise SystemExit(f"Missing worker artifacts: {missing}")
+          report = merge_worker_outputs(
+              Path("data/source/vocabulary.json"),
+              worker_files,
+              Path("data/output/vocabulary-local-merged.json"),
+          )
+          print(report)
+      - name: Upload merged corpus
+        uses: actions/upload-artifact@v7
+        with:
+          name: manki-local-translation-merged-${{ github.run_id }}
+          path: data/output/vocabulary-local-merged.json
+          if-no-files-found: error
+          retention-days: 30
