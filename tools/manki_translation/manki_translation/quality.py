@@ -221,9 +221,17 @@ def audit_vocabulary(source_payload: dict[str, Any],
         "translation_pending_count": pending_count,
         "translation_failed_count": failed_count,
         "translation_completion": (
-            not missing_ids and not extra_ids and pending_count == 0 and failed_count == 0
-            and not source_id_errors and not translated_id_errors and not changed_fields
-            and not invalid_status and not missing_meaning and not missing_hash and not invalid_usage
+            not missing_ids
+            and not extra_ids
+            and pending_count == 0
+            and failed_count == 0
+            and not source_id_errors
+            and not translated_id_errors
+            and not changed_fields
+            and not invalid_status
+            and not missing_meaning
+            and not missing_hash
+            and not invalid_usage
         ),
         "review_sample": build_review_sample(translated_rows, review_sample_size, seed),
         "errors": errors,
