@@ -6,7 +6,7 @@ import json
 import os
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, cast
 
@@ -320,15 +320,20 @@ class _TranslationRun:
     options: tuple[int, bool]
 
 
-@dataclass(frozen=True)
+@dataclass
 class _TranslationStats:
-    translated: int
-    skipped: int
-    failed: int
-    checkpoint_count: int
-    run_usage: dict[str, int]
-    failures: list[dict[str, str]]
-
+    translated: int = 0
+    skipped: int = 0
+    failed: int = 0
+    checkpoint_count: int = 0
+    pending: int = 0
+    run_usage: dict[str, int] = field(default_factory=lambda: {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "cached_tokens": 0,
+    })
+    failures: list[dict[str, str]] = field(default_factory=list)
 
 def _context_hash(row: dict) -> str:
     return hashlib.sha256(json.dumps(
@@ -430,61 +435,6 @@ def _translate_one_row(
         return updated, "failed", usage, failure
     updated = {**current, **result, "translation_source_hash": source_hash}
     return updated, "translated", result.get("translation_usage") or {}, None
-
-
-@dataclass(slots=True)
-class _TranslationRun:
-    source: dict[str, Any]
-    rows: list[dict]
-    output_by_id: dict[str, dict]
-    translator: Any
-    journal: Path
-    output_path: Path
-    options: tuple[int, bool]
-
-
-@dataclass(slots=True)
-class _TranslationStats:
-    translated: int = 0
-    skipped: int = 0
-    failed: int = 0
-    checkpoint_count: int = 0
-    run_usage: dict[str, int] = field(default_factory=lambda: {
-        "prompt_tokens": 0,
-        "completion_tokens": 0,
-        "total_tokens": 0,
-        "cached_tokens": 0,
-    })
-    failures: list[dict[str, str]] = field(default_factory=list)
-    pending: int = 0
-
-
-@dataclass
-class _TranslationRun:
-    source: dict
-    rows: list[dict]
-    output_by_id: dict[str, dict]
-    translator: Any
-    journal: Path
-    output_path: Path
-    options: tuple[int, bool]
-
-
-@dataclass
-class _TranslationStats:
-    translated: int = 0
-    skipped: int = 0
-    failed: int = 0
-    checkpoint_count: int = 0
-    pending: int = 0
-    run_usage: dict[str, int] = field(default_factory=lambda: {
-        "prompt_tokens": 0,
-        "completion_tokens": 0,
-        "total_tokens": 0,
-        "cached_tokens": 0,
-    })
-    failures: list[dict[str, str]] = field(default_factory=list)
-
 
 def _write_translation_checkpoint(run: _TranslationRun, stats: _TranslationStats) -> None:
     payload = _build_output(run.source, run.output_by_id, run.translator)
@@ -607,15 +557,5 @@ def translate_vocabulary(
         output_path=output_path,
         options=(checkpoint_interval, retry_failed),
     )
-    progress = _translate_rows(
-        run.source,
-        run.rows,
-        output_by_id=run.output_by_id,
-        translator=run.translator,
-        journal=run.journal,
-        output_path=run.output_path,
-        checkpoint_interval=run.options[0],
-        retry_failed=run.options[1],
-    )
-    stats = _TranslationStats(**progress)
-    return _translation_report(run, stats)
+    return _translation_report(run, _translate_rows(run))
+
