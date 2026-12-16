@@ -1,6 +1,10 @@
 """Deterministic, non-overlapping translation worker partitioning."""
 from __future__ import annotations
 
+import json
+from pathlib import Path
+from typing import Any, Sequence
+
 
 def worker_bounds(total_entries: int, worker_index: int, worker_size: int = 2) -> tuple[int, int]:
     """Return [start, end) for a zero-based worker; reject invalid/empty shards."""
@@ -17,11 +21,14 @@ def worker_bounds(total_entries: int, worker_index: int, worker_size: int = 2) -
     return start, end
 
 
-def merge_worker_outputs(source_path, worker_paths, output_path, *, worker_size: int = 2):
+def merge_worker_outputs(
+    source_path: str | Path,
+    worker_paths: Sequence[str | Path],
+    output_path: str | Path,
+    *,
+    worker_size: int = 2,
+) -> dict[str, Any]:
     """Merge isolated worker JSON outputs; reject missing, duplicate, or out-of-shard translations."""
-    import json
-    from pathlib import Path
-
     source_path = Path(source_path)
     output_path = Path(output_path)
     source = json.loads(source_path.read_text(encoding="utf-8"))
