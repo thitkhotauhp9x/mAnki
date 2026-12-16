@@ -40,10 +40,10 @@ No Oxford Dictionary page scraping or English-definition extraction is required 
 ## 3. Identity and duplicate handling
 
 - All 30,731 `source_row_id` values are present and unique.
-- There are 8 groups (9 extra rows) sharing the same `word`, POS, Topic and Category tuple. These include idioms and multi-link Oxford entries.
+- There are 12 groups (13 extra rows) sharing the same case-insensitive `word`, POS, Topic and Category tuple. Some differences are meaningful (for example `polish` vs `Polish`); other records point to different Oxford dictionary URLs for the same expression. These include idioms and multi-link Oxford entries.
 - These rows must **not** be deduplicated automatically: they have distinct source identities and may carry different Oxford word URLs.
 
-The translator resumes by `source_row_id`, not by word text.
+The translator resumes by `source_row_id`, not by word text. Case, source URL and row identity are preserved; do not merge or deduplicate these records.
 
 ## 4. Audio metadata (informational)
 
