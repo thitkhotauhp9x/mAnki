@@ -56,7 +56,6 @@ class QualityTests(unittest.TestCase):
         self.assertEqual(report["translation_failed_count"], 1)
         self.assertFalse(report["semantic_completion"])
 
-if __name__=="__main__": unittest.main()
 
 
     def test_translation_completion_allows_needs_review_without_human_gate(self):
@@ -74,3 +73,7 @@ if __name__=="__main__": unittest.main()
         failed = translated(source[0], status="translation_failed", meaning="")
         report = audit_vocabulary({"entries": [source[0]]}, {"entries": [failed]})
         self.assertFalse(report["translation_completion"])
+
+
+if __name__ == "__main__":
+    unittest.main()
