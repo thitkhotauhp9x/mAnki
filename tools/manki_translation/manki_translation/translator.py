@@ -554,7 +554,7 @@ def _translation_report(run: _TranslationRun, stats: _TranslationStats) -> dict[
         "token_usage_this_run": usage,
         "estimated_cost_usd_this_run": estimate,
         "pricing_note": pricing_note,
-        "checkpoint_interval": run.checkpoint_interval,
+        "checkpoint_interval": run.options[0],
         "checkpoints_written": stats.checkpoint_count,
         "journal_path": str(run.journal),
         "output": str(run.output_path),
@@ -592,7 +592,6 @@ def translate_vocabulary(
         translator=translator,
         journal=journal,
         output_path=output_path,
-        checkpoint_interval=checkpoint_interval,
-        retry_failed=retry_failed,
+        options=(checkpoint_interval, retry_failed),
     )
     return _translation_report(run, _translate_rows(run))
