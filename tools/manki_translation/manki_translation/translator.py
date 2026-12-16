@@ -438,63 +438,95 @@ class _TranslationStats:
     pending: int = 0
 
 
+@dataclass
+class _TranslationRun:
+    source: dict
+    rows: list[dict]
+    output_by_id: dict[str, dict]
+    translator: Any
+    journal: Path
+    output_path: Path
+    options: tuple[int, bool]
+
+
+@dataclass
+class _TranslationStats:
+    translated: int = 0
+    skipped: int = 0
+    failed: int = 0
+    checkpoint_count: int = 0
+    pending: int = 0
+    run_usage: dict[str, int] = field(default_factory=lambda: {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "cached_tokens": 0,
+    })
+    failures: list[dict[str, str]] = field(default_factory=list)
+
+
 def _write_translation_checkpoint(run: _TranslationRun, stats: _TranslationStats) -> None:
-    _atomic_write(
-        run.output_path,
-        _build_output(run.source, run.output_by_id, run.translator),
-    )
+    payload = _build_output(run.source, run.output_by_id, run.translator)
+    _atomic_write(run.output_path, payload)
     _clear_journal(run.journal)
     stats.pending = 0
     stats.checkpoint_count += 1
 
 
-def _translate_rows(run: _TranslationRun) -> _TranslationStats:
-    stats = _TranslationStats()
-    checkpoint_interval, retry_failed = run.options
-    for source_row in run.rows:
-        updated, outcome, usage, failure = _translate_one_row(
-            source_row, run.output_by_id, run.translator, retry_failed
-        )
-        if outcome == "skipped":
-            stats.skipped += 1
-            continue
-        stats.run_usage = _add_usage(stats.run_usage, usage)
-        if outcome == "translated":
-            stats.translated += 1
-        else:
-            stats.failed += 1
+def _record_translation(
+    run: _TranslationRun, stats: _TranslationStats, source_row: dict
+) -> None:
+    updated, outcome, usage, failure = _translate_one_row(
+        source_row, run.output_by_id, run.translator, run.options[1]
+    )
+    if outcome == "skipped":
+        stats.skipped += 1
+        return
+    stats.run_usage = _add_usage(stats.run_usage, usage)
+    if outcome == "translated":
+        stats.translated += 1
+    else:
+        stats.failed += 1
         if failure is not None:
             stats.failures.append(failure)
-        row_id = str(source_row["source_row_id"])
-        if updated is None:
-            raise RuntimeError("Translation outcome did not include an updated row")
-        run.output_by_id[row_id] = updated
-        _append_journal(run.journal, {
-            "source_row_id": row_id,
-            "source_hash": updated["translation_source_hash"],
-            "result": updated,
-        })
-        stats.pending += 1
-        if stats.pending >= checkpoint_interval:
-            _write_translation_checkpoint(run, stats)
-    if (
-        stats.pending
-        or not run.output_path.exists()
-        or (run.journal.exists() and run.journal.stat().st_size > 0)
-    ):
+    if updated is None:
+        raise RuntimeError("Translation outcome did not include an updated row")
+    row_id = str(source_row["source_row_id"])
+    run.output_by_id[row_id] = updated
+    _append_journal(run.journal, {
+        "source_row_id": row_id,
+        "source_hash": updated["translation_source_hash"],
+        "result": updated,
+    })
+    stats.pending += 1
+    if stats.pending >= run.options[0]:
+        _write_translation_checkpoint(run, stats)
+
+
+def _translate_rows(run: _TranslationRun) -> _TranslationStats:
+    stats = _TranslationStats()
+    for source_row in run.rows:
+        _record_translation(run, stats, source_row)
+    journal_has_data = run.journal.exists() and run.journal.stat().st_size > 0
+    if stats.pending or not run.output_path.exists() or journal_has_data:
         _write_translation_checkpoint(run, stats)
     return stats
+
+
+def _translation_cost(model: str | None, usage: dict[str, int]) -> float | None:
+    if model != "gpt-6-luna":
+        return None
+    return round(
+        (usage["prompt_tokens"] - usage["cached_tokens"]) * 0.10 / 1_000_000
+        + usage["cached_tokens"] * 0.01 / 1_000_000
+        + usage["completion_tokens"] * 0.50 / 1_000_000,
+        8,
+    )
 
 
 def _translation_report(run: _TranslationRun, stats: _TranslationStats) -> dict[str, Any]:
     model = getattr(run.translator, "model", None)
     usage = stats.run_usage
-    estimate = round(
-        (usage["prompt_tokens"] - usage["cached_tokens"]) * 0.10 / 1_000_000
-        + usage["cached_tokens"] * 0.01 / 1_000_000
-        + usage["completion_tokens"] * 0.50 / 1_000_000,
-        8,
-    ) if model == "gpt-6-luna" else None
     pricing_note = (
         "Standard gpt-6-luna rates: $0.10/1M uncached input, "
         "$0.01/1M cached input, and $0.50/1M output tokens."
@@ -512,7 +544,7 @@ def _translation_report(run: _TranslationRun, stats: _TranslationStats) -> dict[
             for row in run.output_by_id.values()
         ),
         "token_usage_this_run": usage,
-        "estimated_cost_usd_this_run": estimate,
+        "estimated_cost_usd_this_run": _translation_cost(model, usage),
         "pricing_note": pricing_note,
         "checkpoint_interval": run.options[0],
         "checkpoints_written": stats.checkpoint_count,
