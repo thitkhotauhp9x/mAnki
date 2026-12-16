@@ -86,7 +86,6 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           run-id: ${{ inputs.resume_run_id }}
-          if-no-files-found: ignore
       - name: Restore prior shard rows
         run: |
           mkdir -p data/shards
