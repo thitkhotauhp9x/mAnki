@@ -204,15 +204,15 @@ def _read_journal(path: Path) -> list[dict]:
 
 def _append_journal(path: Path, record: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    encoded = (json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\\n").encode("utf-8")
+    encoded = (json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
     with path.open("a+b") as stream:
         stream.seek(0, os.SEEK_END)
         size = stream.tell()
         if size:
             stream.seek(-1, os.SEEK_END)
-            if stream.read(1) != b"\\n":
+            if stream.read(1) != b"\n":
                 stream.seek(0, os.SEEK_END)
-                stream.write(b"\\n")
+                stream.write(b"\n")
         stream.seek(0, os.SEEK_END)
         stream.write(encoded)
         stream.flush()
