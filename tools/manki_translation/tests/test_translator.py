@@ -178,11 +178,20 @@ def test_translation_slice_selects_expected_source_rows(tmp_path):
     from manki_translation.translator import translate_vocabulary
 
     source_rows = [
-        {"source_row_id": str(i), "word": f"word-{i}", "topic": "T", "category": "C"}
+        {
+            "source_row_id": str(i),
+            "word": f"word-{i}",
+            "topic": "T",
+            "category": "C",
+        }
         for i in range(6)
     ]
-    source_path, output_path = tmp_path / "source.json", tmp_path / "output.json"
-    source_path.write_text(json.dumps({"entries": source_rows}), encoding="utf-8")
+    source_path = tmp_path / "source.json"
+    output_path = tmp_path / "output.json"
+    source_path.write_text(
+        json.dumps({"entries": source_rows}),
+        encoding="utf-8",
+    )
 
     class SliceTranslator:
         model = "test-model"
