@@ -41,20 +41,22 @@ def _rank(seed: str, row_id: str) -> str:
     return hashlib.sha256(f"{seed}:{row_id}".encode()).hexdigest()
 
 
-def build_review_sample(entries: list[dict[str, Any]], sample_size: int = 100,
-                        seed: str = "manki-m3-6") -> list[dict[str, Any]]:
-    """Prioritize needs_review, then round-robin translated rows across Topic/Category."""
-    if sample_size < 0:
-        raise ValueError("sample_size must be >= 0")
-    priority = [r for r in entries if r.get("translation_status") == "needs_review"][:sample_size]
+def _review_strata(entries: list[dict[str, Any]], seed: str
+                   ) -> dict[tuple[str, str], list[dict[str, Any]]]:
     strata: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for row in entries:
         if row.get("translation_status") == "translated_unreviewed":
             strata[(str(row.get("topic") or ""), str(row.get("category") or ""))].append(row)
     for rows in strata.values():
-        rows.sort(key=lambda r: _rank(seed, str(r.get("source_row_id", ""))))
-    selected = {str(r["source_row_id"]): r for r in priority if r.get("source_row_id") is not None}
-    remaining = max(0, sample_size - len(selected))
+        rows.sort(key=lambda row: _rank(seed, str(row.get("source_row_id", ""))))
+    return strata
+
+
+def _round_robin_review_rows(
+    strata: dict[tuple[str, str], list[dict[str, Any]]],
+    selected: dict[str, dict[str, Any]],
+    remaining: int,
+) -> None:
     keys = sorted(strata)
     cursor = 0
     while remaining and keys:
@@ -72,13 +74,41 @@ def build_review_sample(entries: list[dict[str, Any]], sample_size: int = 100,
         if not progressed:
             break
         cursor += 1
-    fields = ("source_row_id", "word", "meaning_vi", "part_of_speech", "topic",
-              "category", "cefr_level", "translation_status",
-              "translation_review_reason", "translation_reviewed")
+
+
+def build_review_sample(
+    entries: list[dict[str, Any]],
+    sample_size: int = 100,
+    seed: str = "manki-m3-6",
+) -> list[dict[str, Any]]:
+    """Prioritize needs_review, then round-robin translated rows across Topic/Category."""
+    if sample_size < 0:
+        raise ValueError("sample_size must be >= 0")
+    priority = [
+        row for row in entries if row.get("translation_status") == "needs_review"
+    ][:sample_size]
+    selected = {
+        str(row["source_row_id"]): row
+        for row in priority if row.get("source_row_id") is not None
+    }
+    _round_robin_review_rows(
+        _review_strata(entries, seed), selected, max(0, sample_size - len(selected))
+    )
+    fields = (
+        "source_row_id", "word", "meaning_vi", "part_of_speech", "topic",
+        "category", "cefr_level", "translation_status",
+        "translation_review_reason", "translation_reviewed",
+    )
     result = [{field: row.get(field) for field in fields} for row in selected.values()]
-    return sorted(result, key=lambda r: (r["translation_status"] != "needs_review",
-                                         str(r["topic"] or ""), str(r["category"] or ""),
-                                         str(r["source_row_id"] or "")))
+    return sorted(
+        result,
+        key=lambda row: (
+            row["translation_status"] != "needs_review",
+            str(row["topic"] or ""),
+            str(row["category"] or ""),
+            str(row["source_row_id"] or ""),
+        ),
+    )
 
 
 def _audit_source(source_payload: dict[str, Any], source_rows: list[dict[str, Any]],
@@ -175,26 +205,14 @@ def _inspect_translations(source_by_id: dict[str, dict],
     }
 
 
-def audit_vocabulary(source_payload: dict[str, Any],
-                     translated_payload: dict[str, Any] | None = None,
-                     review_sample_size: int = 100,
-                     seed: str = "manki-m3-6") -> dict[str, Any]:
-    """Audit integrity and metadata without mutating either input."""
-    source_rows = _get_entries(source_payload, "source")
-    source_by_id, source_id_errors = _index(source_rows)
-    report, errors, warnings = _audit_source(
-        source_payload, source_rows, source_by_id, source_id_errors
-    )
-    if translated_payload is None:
-        return report
-    translated_rows = _get_entries(translated_payload, "translated")
+def _translation_analysis(
+    source_by_id: dict[str, dict],
+    source_id_errors: list[str],
+    translated_rows: list[dict[str, Any]],
+) -> dict[str, Any]:
     translated_by_id, translated_id_errors = _index(translated_rows)
-    if translated_id_errors:
-        errors.append("translated_identity_errors")
     missing_ids = sorted(set(source_by_id) - set(translated_by_id))
     extra_ids = sorted(set(translated_by_id) - set(source_by_id))
-    if extra_ids:
-        errors.append("translated_unknown_source_ids")
     issues = _inspect_translations(source_by_id, translated_by_id)
     issue_names = (
         ("changed_fields", "translated_source_fields_changed"),
@@ -203,26 +221,66 @@ def audit_vocabulary(source_payload: dict[str, Any],
         ("missing_hash", "translated_rows_missing_source_hash"),
         ("invalid_usage", "invalid_translation_usage"),
     )
-    for key, name in issue_names:
-        if issues[key]:
-            errors.append(name)
-    if missing_ids:
-        warnings.append("source_rows_not_yet_translated")
-    pending = issues["pending_count"]
-    failed = issues["failed_count"]
     complete = not (
-        missing_ids or extra_ids or pending or failed or source_id_errors or translated_id_errors
+        missing_ids or extra_ids or issues["pending_count"] or issues["failed_count"]
+        or source_id_errors or translated_id_errors
         or any(issues[key] for key, _ in issue_names)
     )
-    semantic = complete and not errors and all(
+    return {
+        "translated_by_id": translated_by_id,
+        "translated_id_errors": translated_id_errors,
+        "missing_ids": missing_ids,
+        "extra_ids": extra_ids,
+        "issues": issues,
+        "issue_names": issue_names,
+        "complete": complete,
+    }
+
+
+def _append_translation_messages(
+    analysis: dict[str, Any], errors: list[str], warnings: list[str]
+) -> None:
+    if analysis["translated_id_errors"]:
+        errors.append("translated_identity_errors")
+    if analysis["extra_ids"]:
+        errors.append("translated_unknown_source_ids")
+    for key, name in analysis["issue_names"]:
+        if analysis["issues"][key]:
+            errors.append(name)
+    if analysis["missing_ids"]:
+        warnings.append("source_rows_not_yet_translated")
+
+
+def _semantic_completion(
+    complete: bool, errors: list[str], translated_rows: list[dict[str, Any]]
+) -> bool:
+    reviewed = all(
         row.get("translation_reviewed") is True for row in translated_rows
         if row.get("translation_status") in {"translated_unreviewed", "needs_review"}
-    ) and not any(row.get("translation_status") == "needs_review" for row in translated_rows)
+    )
+    needs_review = any(
+        row.get("translation_status") == "needs_review" for row in translated_rows
+    )
+    return complete and not errors and reviewed and not needs_review
+
+
+def _update_translation_report(
+    report: dict[str, Any],
+    translated_rows: list[dict[str, Any]],
+    analysis: dict[str, Any],
+    review_sample_size: int,
+    seed: str,
+) -> dict[str, Any]:
+    errors = report["errors"]
+    warnings = report["warnings"]
+    _append_translation_messages(analysis, errors, warnings)
+    issues = analysis["issues"]
+    translated_by_id = analysis["translated_by_id"]
     report.update({
         "translated_entries": len(translated_rows),
         "translated_unique_ids": len(translated_by_id),
-        "translated_missing_source_ids_count": len(missing_ids),
-        "translated_extra_ids_count": len(extra_ids),
+        "translated_missing_source_ids_count": len(analysis["missing_ids"]),
+        "translated_extra_ids_count": len(analysis["extra_ids"]),
         "translated_source_field_mismatch_count": len(issues["changed_fields"]),
         "translated_source_field_mismatches": issues["changed_fields"][:100],
         "invalid_translation_status_count": len(issues["invalid_status"]),
@@ -231,10 +289,36 @@ def audit_vocabulary(source_payload: dict[str, Any],
         "invalid_translation_usage_count": len(issues["invalid_usage"]),
         "translation_status_counts": dict(issues["status_counts"]),
         "translation_reviewed_count": issues["reviewed_count"],
-        "translation_pending_count": pending, "translation_failed_count": failed,
-        "translation_completion": complete,
+        "translation_pending_count": issues["pending_count"],
+        "translation_failed_count": issues["failed_count"],
+        "translation_completion": analysis["complete"],
         "review_sample": build_review_sample(translated_rows, review_sample_size, seed),
-        "errors": errors, "warnings": warnings, "data_completion": not errors,
-        "semantic_completion": semantic,
+        "errors": errors,
+        "warnings": warnings,
+        "data_completion": not errors,
+        "semantic_completion": _semantic_completion(
+            analysis["complete"], errors, translated_rows
+        ),
     })
     return report
+
+
+def audit_vocabulary(
+    source_payload: dict[str, Any],
+    translated_payload: dict[str, Any] | None = None,
+    review_sample_size: int = 100,
+    seed: str = "manki-m3-6",
+) -> dict[str, Any]:
+    """Audit integrity and metadata; never mutates either input."""
+    source_rows = _get_entries(source_payload, "source")
+    source_by_id, source_id_errors = _index(source_rows)
+    report, errors, warnings = _audit_source(
+        source_payload, source_rows, source_by_id, source_id_errors
+    )
+    if translated_payload is None:
+        return report
+    translated_rows = _get_entries(translated_payload, "translated")
+    analysis = _translation_analysis(source_by_id, source_id_errors, translated_rows)
+    return _update_translation_report(
+        report, translated_rows, analysis, review_sample_size, seed
+    )
