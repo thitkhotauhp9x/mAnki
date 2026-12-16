@@ -1,6 +1,7 @@
 """Offline contextual English-Vietnamese translation with a local instruction model."""
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import re
@@ -40,8 +41,8 @@ class LocalQwenTranslator:
         self.provider = "local"
         self.max_new_tokens = max_new_tokens
         try:
-            import torch
-            from transformers import AutoModelForCausalLM, AutoTokenizer
+            torch = importlib.import_module("torch")
+            transformers = importlib.import_module("transformers")
         except ImportError as exc:
             raise RuntimeError(
                 "Install the local extra: pip install '.[local]'"
@@ -49,14 +50,19 @@ class LocalQwenTranslator:
 
         torch.set_num_threads(max(1, torch_threads or int(os.getenv("LOCAL_TORCH_THREADS", "2"))))
         self._torch = torch
-        self.tokenizer = tokenizer or AutoTokenizer.from_pretrained(self.model)
-        self.model_instance = model_instance or AutoModelForCausalLM.from_pretrained(
+        self.tokenizer = tokenizer or transformers.AutoTokenizer.from_pretrained(self.model)
+        self.model_instance = model_instance or transformers.AutoModelForCausalLM.from_pretrained(
             self.model,
             torch_dtype=torch.float32,
             low_cpu_mem_usage=True,
         )
         self.model_instance.to("cpu")
         self.model_instance.eval()
+
+    def close(self) -> None:
+        """Release references to local model resources."""
+        self.model_instance = None
+        self.tokenizer = None
 
     def translate_one(self, record: dict) -> dict:
         context = translation_context(record)

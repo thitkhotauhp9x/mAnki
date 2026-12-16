@@ -4,11 +4,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from typing import Any
 from pathlib import Path
+from typing import Any
 
 from dotenv import load_dotenv
 
+from .local_translator import LocalQwenTranslator
 from .translator import OpenAITranslator, translate_vocabulary
 from .worker import worker_bounds
 
@@ -61,8 +62,6 @@ def main() -> None:
 
     translator: Any
     if backend == "local":
-        from .local_translator import LocalQwenTranslator
-
         translator = LocalQwenTranslator(model=args.model)
     else:
         translator = OpenAITranslator(

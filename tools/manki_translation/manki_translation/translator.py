@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, cast
 
-from openai import OpenAI
+from openai import APIError, OpenAI
 from pydantic import ValidationError
 
 from .models import TranslationOutput, translation_context
@@ -98,6 +98,12 @@ class OpenAITranslator:
         self.max_retries = max_retries
         self.sleep = sleep
 
+    def close(self) -> None:
+        """Close the SDK client when it supports explicit cleanup."""
+        close = getattr(self.client, "close", None)
+        if callable(close):
+            close()
+
     def translate_one(self, record: dict) -> dict:
         context = translation_context(record)
         if not context["word"]:
@@ -148,9 +154,8 @@ class OpenAITranslator:
                 }
             except (ValidationError, ValueError, IndexError, AttributeError) as exc:
                 last_error = exc
-            except Exception as exc:
-                # The OpenAI SDK may surface transport, rate-limit and server errors
-                # through different subclasses; retry with bounded exponential backoff.
+            except (APIError, RuntimeError) as exc:
+                # Retry transient SDK and runtime adapter errors with bounded backoff.
                 last_error = exc
 
             if attempt + 1 < self.max_retries:
@@ -198,7 +203,7 @@ def _read_journal(path: Path) -> list[dict]:
         try:
             line = encoded_line.decode("utf-8").strip()
             record = json.loads(line) if line else None
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             if index == len(lines) - 1:
                 # Remove a torn final append before accepting new journal records.
                 with path.open("r+b") as stream:
@@ -206,7 +211,7 @@ def _read_journal(path: Path) -> list[dict]:
                     stream.flush()
                     os.fsync(stream.fileno())
                 break
-            raise ValueError(f"Corrupt translation journal at line {index + 1}")
+            raise ValueError(f"Corrupt translation journal at line {index + 1}") from exc
         if not line:
             valid_bytes += len(encoded_line)
             continue
