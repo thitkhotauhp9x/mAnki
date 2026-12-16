@@ -7,7 +7,7 @@
 ## 1. Structural validation
 
 | Check | Result |
-|---|---:|
+| --- | ---: |
 | Root object | PASS |
 | Required top-level `entries` array | PASS |
 | Declared `entry_count` | 30,731 |
@@ -54,7 +54,7 @@ The translator resumes by `source_row_id`, not by word text. Case, source URL an
 The seven records with missing POS are:
 
 | Word | Topic | Category | Word list |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | LOL | Communication | Phones, email and the internet | Text messages |
 | buka | Food and drink | Cooking and eating | Types of restaurant |
 | intruder | Politics and society | Crime and punishment | Criminals |
