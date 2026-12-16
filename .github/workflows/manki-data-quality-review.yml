@@ -95,9 +95,9 @@ jobs:
           translated = json.loads(translated_paths[0].read_text(encoding="utf-8"))
           report = audit_vocabulary(source, translated, int(os.environ["REVIEW_SAMPLE_SIZE"]))
           Path("data-quality-report.json").write_text(
-              json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+              json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           Path("translation-review-sample.json").write_text(
-              json.dumps(report["review_sample"], ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+              json.dumps(report["review_sample"], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           print(json.dumps({k: v for k, v in report.items() if k != "review_sample"},
                            ensure_ascii=False, indent=2))
           if report["errors"]:
