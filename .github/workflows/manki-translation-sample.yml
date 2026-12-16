@@ -1,6 +1,11 @@
 name: mAnki Translation Sample
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/manki-translation-sample.yml"
   workflow_dispatch:
     inputs:
       limit:
@@ -54,7 +59,7 @@ jobs:
           path: data/oxford-vocabulary
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          run-id: ${{ inputs.vocabulary_run_id }}
+          run-id: ${{ inputs.vocabulary_run_id || '49643429616' }}
 
       - name: Verify source vocabulary
         run: |
@@ -75,7 +80,7 @@ jobs:
 
       - name: Translate controlled sample
         env:
-          SAMPLE_LIMIT: ${{ inputs.limit }}
+          SAMPLE_LIMIT: ${{ inputs.limit || '20' }}
         run: |
           set -euo pipefail
           [[ "$SAMPLE_LIMIT" =~ ^[1-9][0-9]*$ ]] || { echo "::error::limit must be a positive integer"; exit 1; }
@@ -92,7 +97,7 @@ jobs:
           import json
           from pathlib import Path
           report = json.loads(Path("translation-run-report.json").read_text(encoding="utf-8"))
-          expected = int("${{ inputs.limit }}")
+          expected = int("${{ inputs.limit || '20' }}")
           assert report["selected_entries"] == expected, report
           assert report["translated_this_run"] == expected, report
           assert report["failed_this_run"] == 0, report
