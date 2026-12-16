@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - ".github/workflows/manki-translation-sample.yml"
+      - "tools/manki_translation/**"
   workflow_dispatch:
     inputs:
       limit:
