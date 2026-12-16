@@ -1,43 +1,70 @@
-from __future__ import annotations
+import json
 
-import csv
-
-from manki_translation.cli import _load_source_csv
+from manki_translation.translator import translate_vocabulary
 
 
-def test_csv_empty_optional_fields_are_normalized_to_none(tmp_path) -> None:
-    path = tmp_path / "source.csv"
-    fields = [
-        "source_row_id", "word", "part_of_speech", "cefr_level",
-        "topic", "category", "word_url", "audio_uk_mp3",
-        "audio_uk_ogg", "audio_us_mp3", "audio_us_ogg", "word_list",
-        "sublist_id", "word_list_url", "audio_uk_status", "audio_us_status",
-        "source_url",
-    ]
-    with path.open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=fields)
-        writer.writeheader()
-        writer.writerow({
-            "source_row_id": "list:1",
-            "word": "abandon",
-            "part_of_speech": "",
-            "cefr_level": "",
-            "topic": "Actions",
-            "category": "Movement",
-            "word_url": "https://www.oxfordlearnersdictionaries.com/definition/english/abandon_1",
-            "audio_uk_mp3": "",
-            "audio_uk_ogg": "",
-            "audio_us_mp3": "",
-            "audio_us_ogg": "",
-            "word_list": "Common words",
-            "sublist_id": "123",
-            "word_list_url": "https://www.oxfordlearnersdictionaries.com/wordlists/",
-            "audio_uk_status": "missing",
-            "audio_us_status": "missing",
-            "source_url": "https://www.oxfordlearnersdictionaries.com/wordlists/",
-        })
+class FakeTranslator:
+    model = "test-model"
 
-    records = _load_source_csv(path)
-    assert len(records) == 1
-    assert records[0].part_of_speech is None
-    assert records[0].audio_uk_mp3 is None
+    def translate_one(self, row):
+        assert row["topic"] == "Money"
+        assert row["category"] == "Finance"
+        return {
+            "meaning_vi": "ngân hàng",
+            "translation_status": "translated_unreviewed",
+            "translation_model": self.model,
+            "translation_reviewed": False,
+            "translation_review_reason": None,
+        }
+
+
+def test_reads_existing_json_and_preserves_source(tmp_path):
+    source = tmp_path / "vocabulary.json"
+    output = tmp_path / "vocabulary_translated.json"
+    payload = {"entries": [{
+        "source_row_id": "finance:1", "word": "bank", "part_of_speech": "noun",
+        "topic": "Money", "category": "Finance", "cefr_level": "B1",
+        "word_url": "https://example.invalid/dictionary-link",
+    }]}
+    original = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    source.write_text(original, encoding="utf-8")
+
+    report = translate_vocabulary(source, output, FakeTranslator())
+    result = json.loads(output.read_text(encoding="utf-8"))
+
+    assert report["translated_this_run"] == 1
+    assert result["entries"][0]["meaning_vi"] == "ngân hàng"
+    assert result["entries"][0]["word_url"] == payload["entries"][0]["word_url"]
+    assert source.read_text(encoding="utf-8") == original
+
+
+def test_resume_skips_already_translated_rows(tmp_path):
+    source, output = tmp_path / "vocabulary.json", tmp_path / "translated.json"
+    source.write_text(json.dumps({"entries": [{
+        "source_row_id": "finance:1", "word": "bank", "topic": "Money", "category": "Finance"
+    }]}), encoding="utf-8")
+
+    translate_vocabulary(source, output, FakeTranslator())
+    report = translate_vocabulary(source, output, FakeTranslator())
+
+    assert report["translated_this_run"] == 0
+    assert report["skipped_existing"] == 1
+
+
+def test_api_failure_is_recorded_and_retry_is_explicit(tmp_path):
+    source, output = tmp_path / "vocabulary.json", tmp_path / "translated.json"
+    source.write_text(json.dumps({"entries": [{
+        "source_row_id": "finance:1", "word": "bank", "topic": "Money", "category": "Finance"
+    }]}), encoding="utf-8")
+
+    class FailingTranslator:
+        model = "test-model"
+        def translate_one(self, row):
+            raise RuntimeError("temporary API failure")
+
+    report = translate_vocabulary(source, output, FailingTranslator())
+    assert report["failed_this_run"] == 1
+    assert json.loads(output.read_text())["entries"][0]["translation_status"] == "translation_failed"
+
+    retry = translate_vocabulary(source, output, FakeTranslator(), retry_failed=True)
+    assert retry["translated_this_run"] == 1
