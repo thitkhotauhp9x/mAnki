@@ -5,13 +5,14 @@ on:
     branches:
       - main
       - fix/translation-output-schema
+      - feat/m3-4-1-usage-checkpoint
     paths:
       - ".github/workflows/manki-translation-sample.yml"
       - "tools/manki_translation/**"
   workflow_dispatch:
     inputs:
       limit:
-        description: "Number of vocabulary rows to translate (keep this small for the first run)"
+        description: "Number of vocabulary rows to translate (maximum 100)"
         required: true
         default: "20"
         type: string
