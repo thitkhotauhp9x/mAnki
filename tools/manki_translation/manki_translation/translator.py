@@ -285,7 +285,14 @@ def translate_vocabulary(
         output = json.loads(output_path.read_text(encoding="utf-8"))
         if not isinstance(output, dict) or not isinstance(output.get("entries"), list):
             raise ValueError("Output JSON must contain an entries array")
-        output_by_id = _index_entries(output["entries"], label="Output entries")
+        existing_output_by_id = _index_entries(output["entries"], label="Output entries")
+        output_by_id = {
+            key: {**row, **existing_output_by_id.get(key, {})}
+            for key, row in source_by_id.items()
+        }
+        for key, row in existing_output_by_id.items():
+            if key not in output_by_id:
+                output_by_id[key] = row
     else:
         output_by_id = {key: dict(row) for key, row in source_by_id.items()}
 
