@@ -1,0 +1,73 @@
+"""Typed data contracts for Oxford extraction and AI enrichment."""
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+
+
+class SourceWord(BaseModel):
+    """One source word-list row. Missing POS is intentionally not inferred."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source_row_id: str = Field(min_length=1)
+    word: str = Field(min_length=1)
+    part_of_speech: str | None = None
+    cefr_level: str | None = None
+    topic: str | None = None
+    category: str | None = None
+    word_url: HttpUrl
+    audio_uk_mp3: HttpUrl | None = None
+    audio_uk_ogg: HttpUrl | None = None
+    audio_us_mp3: HttpUrl | None = None
+    audio_us_ogg: HttpUrl | None = None
+
+
+class OxfordSense(BaseModel):
+    """A definition and its examples, extracted from one Oxford sense."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source_row_id: str = Field(min_length=1)
+    sense_id: str = Field(min_length=1)
+    sense_index: int = Field(ge=1)
+    word: str = Field(min_length=1)
+    part_of_speech: str = Field(min_length=1)
+    definition_en: str = Field(min_length=1)
+    examples_en: list[str] = Field(default_factory=list)
+    source_url: HttpUrl
+    extraction_status: Literal["extracted"] = "extracted"
+
+
+class ExtractionFailure(BaseModel):
+    source_row_id: str
+    word: str
+    source_url: str
+    status: Literal[
+        "missing_pos",
+        "no_matching_entry",
+        "no_definition",
+        "http_error",
+        "parse_error",
+    ]
+    detail: str
+
+
+class TranslationResult(BaseModel):
+    """AI output is separate from source text and is never treated as reviewed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source_row_id: str
+    sense_id: str
+    meaning_en: str
+    meaning_vi: str
+    explanation_vi: str
+    examples_en: list[str] = Field(default_factory=list)
+    examples_vi: list[str] = Field(default_factory=list)
+    translation_status: Literal["translated_unreviewed"] = "translated_unreviewed"
+    validation_status: Literal["pending", "passed", "needs_review"] = "pending"
+    translation_model: str
+    translation_source: HttpUrl
+    translation_reviewed: bool = False

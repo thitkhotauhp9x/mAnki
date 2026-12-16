@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "manki-translation"
+version = "0.1.0"
+description = "Oxford-grounded vocabulary extraction and Vietnamese translation pipeline for mAnki"
+requires-python = ">=3.12"
+dependencies = [
+  "beautifulsoup4>=4.12,<5",
+  "openai>=1.68,<3",
+  "pydantic>=2.8,<3",
+  "python-dotenv>=1.0,<2",
+  "requests>=2.32,<3",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8.3,<9", "pytest-cov>=6,<7"]
+
+[project.scripts]
+manki-translation = "manki_translation.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["manki_translation*"]
