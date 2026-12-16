@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -38,11 +39,18 @@ def _validate_worker_row(worker_index: int, row_id: str, row: dict, original: di
             raise ValueError(f"Worker {worker_index} changed source field {field} for {row_id}")
 
 
-def _apply_worker(worker_index: int, path: str | Path, source_rows: list[dict],
-                  source_ids: list[str], merged: dict[str, dict],
-                  claimed: set[str], worker_size: int) -> None:
-    start, end = worker_bounds(len(source_rows), worker_index, worker_size)
-    expected = set(source_ids[start:end])
+@dataclass
+class _WorkerMergeState:
+    source_rows: list[dict]
+    source_ids: list[str]
+    merged: dict[str, dict]
+    claimed: set[str]
+    worker_size: int
+
+
+def _apply_worker(worker_index: int, path: str | Path, state: _WorkerMergeState) -> None:
+    start, end = worker_bounds(len(state.source_rows), worker_index, state.worker_size)
+    expected = set(state.source_ids[start:end])
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
     rows = payload.get("entries")
     if not isinstance(rows, list):
@@ -53,14 +61,22 @@ def _apply_worker(worker_index: int, path: str | Path, source_rows: list[dict],
         raise ValueError(
             f"Worker {worker_index} shard mismatch: expected {sorted(expected)}, got {actual}"
         )
-    overlap = claimed.intersection(actual)
+    overlap = state.claimed.intersection(actual)
     if overlap:
         raise ValueError(f"Duplicate worker translations: {sorted(overlap)}")
-    for row in local_rows:
+    _merge_local_rows(worker_index, local_rows, state)
+    state.claimed.update(actual)
+
+
+def _merge_local_rows(
+    worker_index: int, rows: list[dict], state: _WorkerMergeState
+) -> None:
+    for row in rows:
         row_id = str(row["source_row_id"])
-        _validate_worker_row(worker_index, row_id, row, merged[row_id])
-        merged[row_id] = {**merged[row_id], **row}
-    claimed.update(actual)
+        original = state.merged[row_id]
+        _validate_worker_row(worker_index, row_id, row, original)
+        state.merged[row_id] = {**original, **row}
+
 
 
 def _write_merged_output(path: Path, payload: dict) -> None:
@@ -70,23 +86,36 @@ def _write_merged_output(path: Path, payload: dict) -> None:
     temporary.replace(path)
 
 
-def merge_worker_outputs(source_path: str | Path, worker_paths: Sequence[str | Path],
-                         output_path: str | Path, *, worker_size: int = 2) -> dict[str, Any]:
+def merge_worker_outputs(
+    source_path: str | Path,
+    worker_paths: Sequence[str | Path],
+    output_path: str | Path,
+    *,
+    worker_size: int = 2,
+) -> dict[str, Any]:
     """Merge worker outputs; reject missing, duplicate, or out-of-shard translations."""
     source, source_rows, source_ids = _load_worker_source(Path(source_path))
-    merged = {str(row["source_row_id"]): dict(row) for row in source_rows}
-    claimed: set[str] = set()
+    state = _WorkerMergeState(
+        source_rows=source_rows,
+        source_ids=source_ids,
+        merged={str(row["source_row_id"]): dict(row) for row in source_rows},
+        claimed=set(),
+        worker_size=worker_size,
+    )
     for worker_index, worker_path in enumerate(worker_paths):
-        _apply_worker(
-            worker_index, worker_path, source_rows, source_ids, merged, claimed, worker_size
-        )
+        _apply_worker(worker_index, worker_path, state)
     expected_count = min(len(source_rows), len(worker_paths) * worker_size)
-    if len(claimed) != expected_count:
-        raise ValueError(f"Expected {expected_count} translated records, got {len(claimed)}")
-    result = {**source, "entries": [merged[row_id] for row_id in source_ids]}
+    if len(state.claimed) != expected_count:
+        raise ValueError(
+            f"Expected {expected_count} translated records, got {len(state.claimed)}"
+        )
+    result = {
+        **source,
+        "entries": [state.merged[row_id] for row_id in source_ids],
+    }
     _write_merged_output(Path(output_path), result)
     return {
         "source_entries": len(source_rows),
-        "merged_translations": len(claimed),
+        "merged_translations": len(state.claimed),
         "output": str(output_path),
     }

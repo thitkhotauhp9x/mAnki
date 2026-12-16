@@ -113,7 +113,7 @@ def build_review_sample(
 
 def _audit_source(source_payload: dict[str, Any], source_rows: list[dict[str, Any]],
                   source_by_id: dict[str, dict], source_id_errors: list[str]
-                  ) -> tuple[dict[str, Any], list[str], list[str]]:
+                  ) -> dict[str, Any]:
     errors = ["source_identity_errors"] if source_id_errors else []
     warnings: list[str] = []
     if (
@@ -156,59 +156,76 @@ def _audit_source(source_payload: dict[str, Any], source_rows: list[dict[str, An
         "semantic_completion": False, "translated_entries": 0,
         "translation_status_counts": {}, "review_sample": [],
     }
-    return report, errors, warnings
+    return report
 
 
-def _inspect_translations(source_by_id: dict[str, dict],
-                          translated_by_id: dict[str, dict]) -> dict[str, Any]:
-    changed_fields = []
-    invalid_status = []
-    missing_meaning = []
-    missing_hash = []
-    invalid_usage = []
-    status_counts: Counter[str] = Counter()
-    reviewed_count = pending_count = failed_count = 0
+def _inspect_translation_row(
+    row_id: str, row: dict[str, Any], original: dict[str, Any], issues: dict[str, Any]
+) -> None:
+    for field in PRESERVED_FIELDS:
+        if row.get(field) != original.get(field):
+            issues["changed_fields"].append({"source_row_id": row_id, "field": field})
+    status = row.get("translation_status")
+    issues["status_counts"][str(status) if status is not None else "<missing>"] += 1
+    if status is None:
+        issues["pending_count"] += 1
+        return
+    if status not in VALID_STATUS:
+        issues["invalid_status"].append(row_id)
+        return
+    if status == "translation_failed":
+        issues["failed_count"] += 1
+    if status in {"translated_unreviewed", "needs_review"}:
+        _inspect_translated_meaning(row_id, row, issues)
+    _inspect_translation_usage(row_id, row, issues)
+
+
+def _inspect_translated_meaning(
+    row_id: str, row: dict[str, Any], issues: dict[str, Any]
+) -> None:
+    meaning = row.get("meaning_vi")
+    if not isinstance(meaning, str) or not meaning.strip():
+        issues["missing_meaning"].append(row_id)
+    if not row.get("translation_source_hash"):
+        issues["missing_hash"].append(row_id)
+    if row.get("translation_reviewed") is True:
+        issues["reviewed_count"] += 1
+    if row.get("translation_reviewed") not in (False, None):
+        issues["invalid_status"].append(row_id)
+
+
+def _inspect_translation_usage(
+    row_id: str, row: dict[str, Any], issues: dict[str, Any]
+) -> None:
+    usage = row.get("translation_usage")
+    if usage is not None and (
+        not isinstance(usage, dict) or any(
+            not isinstance(usage.get(key, 0), int) or usage.get(key, 0) < 0
+            for key in ("prompt_tokens", "completion_tokens", "total_tokens", "cached_tokens")
+        )
+    ):
+        issues["invalid_usage"].append(row_id)
+
+
+def _inspect_translations(
+    source_by_id: dict[str, dict], translated_by_id: dict[str, dict]
+) -> dict[str, Any]:
+    issues = {
+        "changed_fields": [],
+        "invalid_status": [],
+        "missing_meaning": [],
+        "missing_hash": [],
+        "invalid_usage": [],
+        "status_counts": Counter(),
+        "reviewed_count": 0,
+        "pending_count": 0,
+        "failed_count": 0,
+    }
     for row_id, row in translated_by_id.items():
         original = source_by_id.get(row_id)
-        if original is None:
-            continue
-        for field in PRESERVED_FIELDS:
-            if row.get(field) != original.get(field):
-                changed_fields.append({"source_row_id": row_id, "field": field})
-        status = row.get("translation_status")
-        status_counts[str(status) if status is not None else "<missing>"] += 1
-        if status is None:
-            pending_count += 1
-            continue
-        if status not in VALID_STATUS:
-            invalid_status.append(row_id)
-            continue
-        if status == "translation_failed":
-            failed_count += 1
-        if status in {"translated_unreviewed", "needs_review"}:
-            if not isinstance(row.get("meaning_vi"), str) or not row["meaning_vi"].strip():
-                missing_meaning.append(row_id)
-            if not row.get("translation_source_hash"):
-                missing_hash.append(row_id)
-            if row.get("translation_reviewed") is True:
-                reviewed_count += 1
-            if row.get("translation_reviewed") not in (False, None):
-                invalid_status.append(row_id)
-        usage = row.get("translation_usage")
-        if usage is not None and (
-            not isinstance(usage, dict) or any(
-                not isinstance(usage.get(key, 0), int) or usage.get(key, 0) < 0
-                for key in ("prompt_tokens", "completion_tokens", "total_tokens", "cached_tokens")
-            )
-        ):
-            invalid_usage.append(row_id)
-    return {
-        "changed_fields": changed_fields, "invalid_status": invalid_status,
-        "missing_meaning": missing_meaning, "missing_hash": missing_hash,
-        "invalid_usage": invalid_usage, "status_counts": status_counts,
-        "reviewed_count": reviewed_count, "pending_count": pending_count,
-        "failed_count": failed_count,
-    }
+        if original is not None:
+            _inspect_translation_row(row_id, row, original, issues)
+    return issues
 
 
 def _translation_analysis(
@@ -318,9 +335,7 @@ def audit_vocabulary(
     """Audit integrity and metadata; never mutates either input."""
     source_rows = _get_entries(source_payload, "source")
     source_by_id, source_id_errors = _index(source_rows)
-    report, errors, warnings = _audit_source(
-        source_payload, source_rows, source_by_id, source_id_errors
-    )
+    report = _audit_source(source_payload, source_rows, source_by_id, source_id_errors)
     if translated_payload is None:
         return report
     translated_rows = _get_entries(translated_payload, "translated")

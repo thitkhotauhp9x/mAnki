@@ -6,6 +6,7 @@ import json
 import os
 import tempfile
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, cast
 
@@ -347,6 +348,30 @@ def _load_translation_state(
     return source, output_by_id, journal
 
 
+def _failed_translation(
+    source_row: dict, current: dict, source_hash: str, translator: Any, exc: Exception
+) -> tuple[dict, str, dict[str, int], dict[str, str]]:
+    usage = getattr(exc, "usage", {}) or {}
+    error_text = f"{type(exc).__name__}: {exc}"
+    updated = {
+        **current,
+        "meaning_vi": None,
+        "translation_status": "translation_failed",
+        "translation_model": getattr(translator, "model", None),
+        "translation_reviewed": False,
+        "translation_review_reason": None,
+        "translation_usage": usage,
+        "translation_source_hash": source_hash,
+        "translation_error": error_text,
+    }
+    failure = {
+        "source_row_id": str(source_row["source_row_id"]),
+        "word": str(source_row.get("word", "")),
+        "error": error_text,
+    }
+    return updated, "failed", usage, failure
+
+
 def _translate_one_row(
     source_row: dict,
     output_by_id: dict[str, dict],
@@ -365,108 +390,98 @@ def _translate_one_row(
         return None, "skipped", {}, None
     try:
         result = translator.translate_one(source_row)
-        usage = result.get("translation_usage") or {}
-        updated = {**current, **result, "translation_source_hash": source_hash}
-        return updated, "translated", usage, None
     except (
-        TranslationError, RuntimeError, ValueError, OSError, TypeError, KeyError, IndexError
+        TranslationError, RuntimeError, ValueError, OSError,
+        TypeError, KeyError, IndexError, AttributeError,
     ) as exc:
-        usage = getattr(exc, "usage", {}) or {}
-        error_text = f"{type(exc).__name__}: {exc}"
-        updated = {
-            **current,
-            "meaning_vi": None,
-            "translation_status": "translation_failed",
-            "translation_model": getattr(translator, "model", None),
-            "translation_reviewed": False,
-            "translation_review_reason": None,
-            "translation_usage": usage,
-            "translation_source_hash": source_hash,
-            "translation_error": error_text,
-        }
-        failure = {
-            "source_row_id": row_id,
-            "word": str(source_row.get("word", "")),
-            "error": error_text,
-        }
-        return updated, "failed", usage, failure
+        return _failed_translation(source_row, current, source_hash, translator, exc)
+    usage = result.get("translation_usage") or {}
+    updated = {**current, **result, "translation_source_hash": source_hash}
+    return updated, "translated", usage, None
 
 
-def _translate_rows(
-    source: dict,
-    rows: list[dict],
-    output_by_id: dict[str, dict],
-    translator: Any,
-    journal: Path,
-    output_path: Path,
-    checkpoint_interval: int,
-    retry_failed: bool,
-) -> dict[str, Any]:
-    translated = skipped = failed = checkpoint_count = pending = 0
-    run_usage = {
-        "prompt_tokens": 0, "completion_tokens": 0,
-        "total_tokens": 0, "cached_tokens": 0,
-    }
-    failures: list[dict[str, str]] = []
-
-    def checkpoint() -> None:
-        nonlocal pending, checkpoint_count
-        _atomic_write(output_path, _build_output(source, output_by_id, translator))
-        _clear_journal(journal)
-        pending = 0
-        checkpoint_count += 1
-
-    for source_row in rows:
-        updated, outcome, usage, failure = _translate_one_row(
-            source_row, output_by_id, translator, retry_failed
-        )
-        if outcome == "skipped":
-            skipped += 1
-            continue
-        run_usage = _add_usage(run_usage, usage)
-        if outcome == "translated":
-            translated += 1
-        else:
-            failed += 1
-            if failure is not None:
-                failures.append(failure)
-        row_id = str(source_row["source_row_id"])
-        if updated is None:
-            raise RuntimeError("Translation outcome did not include an updated row")
-        output_by_id[row_id] = updated
-        _append_journal(journal, {
-            "source_row_id": row_id,
-            "source_hash": updated["translation_source_hash"],
-            "result": updated,
-        })
-        pending += 1
-        if pending >= checkpoint_interval:
-            checkpoint()
-    if pending or not output_path.exists() or (journal.exists() and journal.stat().st_size > 0):
-        checkpoint()
-    return {
-        "translated": translated,
-        "skipped": skipped,
-        "failed": failed,
-        "checkpoint_count": checkpoint_count,
-        "run_usage": run_usage,
-        "failures": failures,
-    }
+@dataclass
+class _TranslationRun:
+    source: dict
+    rows: list[dict]
+    output_by_id: dict[str, dict]
+    translator: Any
+    journal: Path
+    output_path: Path
+    checkpoint_interval: int
+    retry_failed: bool
 
 
-def _translation_report(
-    source: dict,
-    rows: list[dict],
-    output_by_id: dict[str, dict],
-    translator: Any,
-    run: dict[str, Any],
-    journal: Path,
-    output_path: Path,
-    checkpoint_interval: int,
-) -> dict[str, Any]:
-    output_entries = list(output_by_id.values())
-    usage = run["run_usage"]
-    model = getattr(translator, "model", None)
+@dataclass
+class _TranslationStats:
+    translated: int = 0
+    skipped: int = 0
+    failed: int = 0
+    checkpoint_count: int = 0
+    pending: int = 0
+    run_usage: dict[str, int] = field(default_factory=lambda: {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "cached_tokens": 0,
+    })
+    failures: list[dict[str, str]] = field(default_factory=list)
+
+
+def _write_translation_checkpoint(run: _TranslationRun) -> None:
+    _atomic_write(
+        run.output_path,
+        _build_output(run.source, run.output_by_id, run.translator),
+    )
+    _clear_journal(run.journal)
+
+
+def _record_translation(
+    run: _TranslationRun, stats: _TranslationStats, source_row: dict
+) -> None:
+    updated, outcome, usage, failure = _translate_one_row(
+        source_row, run.output_by_id, run.translator, run.retry_failed
+    )
+    if outcome == "skipped":
+        stats.skipped += 1
+        return
+    stats.run_usage = _add_usage(stats.run_usage, usage)
+    if outcome == "translated":
+        stats.translated += 1
+    else:
+        stats.failed += 1
+        if failure is not None:
+            stats.failures.append(failure)
+    if updated is None:
+        raise RuntimeError("Translation outcome did not include an updated row")
+    row_id = str(source_row["source_row_id"])
+    run.output_by_id[row_id] = updated
+    _append_journal(run.journal, {
+        "source_row_id": row_id,
+        "source_hash": updated["translation_source_hash"],
+        "result": updated,
+    })
+    stats.pending += 1
+    if stats.pending >= run.checkpoint_interval:
+        _write_translation_checkpoint(run)
+        stats.pending = 0
+        stats.checkpoint_count += 1
+
+
+def _translate_rows(run: _TranslationRun) -> _TranslationStats:
+    stats = _TranslationStats()
+    for source_row in run.rows:
+        _record_translation(run, stats, source_row)
+    journal_has_data = run.journal.exists() and run.journal.stat().st_size > 0
+    if stats.pending or not run.output_path.exists() or journal_has_data:
+        _write_translation_checkpoint(run)
+        stats.checkpoint_count += 1
+    return stats
+
+
+def _translation_report(run: _TranslationRun, stats: _TranslationStats) -> dict[str, Any]:
+    model = getattr(run.translator, "model", None)
+    usage = stats.run_usage
     estimate = round(
         (usage["prompt_tokens"] - usage["cached_tokens"]) * 0.10 / 1_000_000
         + usage["cached_tokens"] * 0.01 / 1_000_000
@@ -480,22 +495,23 @@ def _translation_report(
         else "No price estimate: model pricing is not configured."
     )
     return {
-        "source_entries": len(source["entries"]),
-        "selected_entries": len(rows),
-        "translated_this_run": run["translated"],
-        "skipped_existing": run["skipped"],
-        "failed_this_run": run["failed"],
+        "source_entries": len(run.source["entries"]),
+        "selected_entries": len(run.rows),
+        "translated_this_run": stats.translated,
+        "skipped_existing": stats.skipped,
+        "failed_this_run": stats.failed,
         "needs_review_total": sum(
-            row.get("translation_status") == "needs_review" for row in output_entries
+            row.get("translation_status") == "needs_review"
+            for row in run.output_by_id.values()
         ),
         "token_usage_this_run": usage,
         "estimated_cost_usd_this_run": estimate,
         "pricing_note": pricing_note,
-        "checkpoint_interval": checkpoint_interval,
-        "checkpoints_written": run["checkpoint_count"],
-        "journal_path": str(journal),
-        "output": str(output_path),
-        "failures": run["failures"],
+        "checkpoint_interval": run.checkpoint_interval,
+        "checkpoints_written": stats.checkpoint_count,
+        "journal_path": str(run.journal),
+        "output": str(run.output_path),
+        "failures": stats.failures,
     }
 
 
@@ -517,14 +533,19 @@ def translate_vocabulary(
     if checkpoint_interval < 1:
         raise ValueError("checkpoint_interval must be >= 1")
     source, output_by_id, journal = _load_translation_state(input_path, output_path)
-    rows = (
+    selected = (
         source["entries"][start_index:start_index + limit]
-        if limit else source["entries"][start_index:]
+        if limit
+        else source["entries"][start_index:]
     )
-    run = _translate_rows(
-        source, rows, output_by_id, translator, journal, output_path,
-        checkpoint_interval, retry_failed,
+    run = _TranslationRun(
+        source=source,
+        rows=selected,
+        output_by_id=output_by_id,
+        translator=translator,
+        journal=journal,
+        output_path=output_path,
+        checkpoint_interval=checkpoint_interval,
+        retry_failed=retry_failed,
     )
-    return _translation_report(
-        source, rows, output_by_id, translator, run, journal, output_path, checkpoint_interval
-    )
+    return _translation_report(run, _translate_rows(run))
