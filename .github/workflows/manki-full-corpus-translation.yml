@@ -176,7 +176,6 @@ jobs:
           pattern: manki-translation-shard-*
           path: data/shards
           merge-multiple: true
-          if-no-files-found: ignore
       - name: Install audit package
         working-directory: tools/manki_translation
         run: python -m pip install .
