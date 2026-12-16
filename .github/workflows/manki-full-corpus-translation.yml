@@ -90,8 +90,8 @@ jobs:
       - name: Restore prior shard rows
         run: |
           mkdir -p data/shards
-          if [ -f "data/resume/shard-$(printf '%02d' "$SHARD_INDEX").json" ]; then
-            cp "data/resume/shard-$(printf '%02d' "$SHARD_INDEX").json" "data/shards/full-shard-$SHARD_INDEX.json"
+          if [ -f "data/resume/shard-$SHARD_INDEX.json" ]; then
+            cp "data/resume/shard-$SHARD_INDEX.json" "data/shards/full-shard-$SHARD_INDEX.json"
             echo "Restored previous shard checkpoint."
           else
             echo "No prior shard artifact; starting this shard from source."
