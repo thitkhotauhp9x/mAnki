@@ -2,7 +2,7 @@
 from __future__ import annotations
 import hashlib
 from collections import Counter, defaultdict
-from typing import Any
+from typing import Any, cast
 
 VALID_CEFR = {"A1", "A2", "B1", "B2", "C1", "C2"}
 VALID_STATUS = {"translated_unreviewed", "needs_review", "translation_failed"}
@@ -18,7 +18,7 @@ def _get_entries(payload: dict[str, Any], label: str) -> list[dict[str, Any]]:
         raise ValueError(f"{label} must contain an entries array")
     if any(not isinstance(row, dict) for row in payload["entries"]):
         raise ValueError(f"{label}.entries must contain objects only")
-    return payload["entries"]
+    return cast(list[dict[str, Any]], payload["entries"])
 
 
 def _index(rows: list[dict[str, Any]]) -> tuple[dict[str, dict], list[str]]:
@@ -98,7 +98,7 @@ def audit_vocabulary(source_payload: dict[str, Any],
     ):
         errors.append("source_entry_count_mismatch")
 
-    missing = Counter()
+    missing: Counter[str] = Counter()
     missing_pos = []
     invalid_cefr = []
     for row in source_rows:
@@ -155,7 +155,7 @@ def audit_vocabulary(source_payload: dict[str, Any],
     missing_meaning = []
     missing_hash = []
     invalid_usage = []
-    status_counts = Counter()
+    status_counts: Counter[str] = Counter()
     reviewed_count = 0
     pending_count = 0
     failed_count = 0
