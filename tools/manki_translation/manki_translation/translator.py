@@ -69,6 +69,7 @@ class OpenAITranslator:
             try:
                 response = self.client.chat.completions.create(
                     model=self.model,
+                    reasoning_effort="none",
                     temperature=0.2,
                     response_format={"type": "json_object"},
                     messages=[
