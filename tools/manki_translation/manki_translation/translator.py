@@ -285,12 +285,15 @@ def translate_vocabulary(
     translator,
     *,
     limit: int = 0,
+    start_index: int = 0,
     retry_failed: bool = False,
     checkpoint_interval: int = 100,
 ) -> dict:
     """Translate source entries using an append-only journal and periodic atomic checkpoints."""
     if limit < 0:
         raise ValueError("limit must be >= 0")
+    if start_index < 0:
+        raise ValueError("start_index must be >= 0")
     if checkpoint_interval < 1:
         raise ValueError("checkpoint_interval must be >= 1")
 
@@ -326,7 +329,7 @@ def translate_vocabulary(
         if record.get("source_hash") == expected_hash and isinstance(record.get("result"), dict):
             output_by_id[row_id] = {**output_by_id.get(row_id, source_row), **record["result"]}
 
-    rows = source["entries"][:limit] if limit else source["entries"]
+    rows = source["entries"][start_index:start_index + limit] if limit else source["entries"][start_index:]
     translated = skipped = failed = checkpoint_count = 0
     run_usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "cached_tokens": 0}
     failures: list[dict[str, str]] = []
