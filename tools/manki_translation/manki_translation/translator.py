@@ -175,20 +175,30 @@ def _journal_path(output_path: Path) -> Path:
 def _read_journal(path: Path) -> list[dict]:
     if not path.exists():
         return []
-    lines = path.read_text(encoding="utf-8").splitlines()
+    raw = path.read_bytes()
+    lines = raw.splitlines(keepends=True)
     records: list[dict] = []
-    for index, line in enumerate(lines):
-        if not line.strip():
+    valid_bytes = 0
+    for index, encoded_line in enumerate(lines):
+        line = encoded_line.decode("utf-8").strip()
+        if not line:
+            valid_bytes += len(encoded_line)
             continue
         try:
             record = json.loads(line)
         except json.JSONDecodeError:
             if index == len(lines) - 1:
-                break  # tolerate a torn final append after abrupt process termination
+                # Remove a torn final append before accepting new journal records.
+                with path.open("r+b") as stream:
+                    stream.truncate(valid_bytes)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                break
             raise ValueError(f"Corrupt translation journal at line {index + 1}")
         if not isinstance(record, dict) or not record.get("source_row_id"):
             raise ValueError(f"Invalid translation journal record at line {index + 1}")
         records.append(record)
+        valid_bytes += len(encoded_line)
     return records
 
 
@@ -380,7 +390,7 @@ def translate_vocabulary(
         if pending >= checkpoint_interval:
             checkpoint()
 
-    if pending or not output_path.exists() or journal.exists():
+    if pending or not output_path.exists() or (journal.exists() and journal.stat().st_size > 0):
         checkpoint()
 
     output_entries = list(output_by_id.values())
