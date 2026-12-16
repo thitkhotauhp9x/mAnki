@@ -269,7 +269,7 @@ def _build_output(source: dict, output_by_id: dict[str, dict], translator: Any) 
         **source,
         "entries": ordered,
         "translation": {
-            "provider": "openai",
+            "provider": getattr(translator, "provider", "openai"),
             "model": getattr(translator, "model", None),
             "translated_count": sum(row.get("translation_status") == "translated_unreviewed" for row in ordered),
             "needs_review_count": sum(row.get("translation_status") == "needs_review" for row in ordered),
