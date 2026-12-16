@@ -1,6 +1,7 @@
 """Translate existing vocabulary JSON directly; no Oxford scraping."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
@@ -174,21 +175,31 @@ def translate_vocabulary(
     for source_row in rows:
         row_id = str(source_row["source_row_id"])
         previous = output_by_id.get(row_id, {})
+        context_json = json.dumps(
+            translation_context(source_row), ensure_ascii=False, sort_keys=True
+        )
+        source_hash = hashlib.sha256(context_json.encode("utf-8")).hexdigest()
+        previous_hash = previous.get("translation_source_hash")
         status = previous.get("translation_status")
 
-        # Always refresh source fields while retaining existing translation fields.
+        # Refresh source metadata. A context change invalidates the old translation.
         current = {**previous, **source_row}
         output_by_id[row_id] = current
+        context_unchanged = previous_hash == source_hash
 
-        if status in {"translated_unreviewed", "needs_review"}:
+        if context_unchanged and status in {"translated_unreviewed", "needs_review"}:
             skipped += 1
             continue
-        if status == "translation_failed" and not retry_failed:
+        if context_unchanged and status == "translation_failed" and not retry_failed:
             skipped += 1
             continue
 
         try:
-            output_by_id[row_id] = {**current, **translator.translate_one(source_row)}
+            output_by_id[row_id] = {
+                **current,
+                **translator.translate_one(source_row),
+                "translation_source_hash": source_hash,
+            }
             translated += 1
         except Exception as exc:
             output_by_id[row_id] = {
@@ -198,6 +209,7 @@ def translate_vocabulary(
                 "translation_model": getattr(translator, "model", None),
                 "translation_reviewed": False,
                 "translation_review_reason": None,
+                "translation_source_hash": source_hash,
                 "translation_error": f"{type(exc).__name__}: {exc}",
             }
             failures.append({
