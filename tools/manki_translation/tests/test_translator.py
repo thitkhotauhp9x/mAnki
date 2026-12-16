@@ -106,3 +106,8 @@ def test_invalid_model_response_fails_after_configured_attempts():
     with pytest.raises(RuntimeError, match="Translation failed after 2 attempts"):
         translator.translate_one({"word": "bank", "topic": "Money", "category": "Finance"})
     assert len(completions.calls) == 2
+
+
+def test_zero_retries_is_rejected():
+    with pytest.raises(ValueError, match="max_retries must be >= 1"):
+        OpenAITranslator(model="test-model", client=fake_client(FakeCompletions([])), max_retries=0)
