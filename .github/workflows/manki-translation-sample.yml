@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-      - fix/translation-output-schema
-      - feat/m3-4-1-usage-checkpoint
     paths:
       - ".github/workflows/manki-translation-sample.yml"
       - "tools/manki_translation/**"
@@ -14,7 +12,7 @@ on:
       limit:
         description: "Number of vocabulary rows to translate (maximum 100)"
         required: true
-        default: "20"
+        default: "100"
         type: string
       vocabulary_run_id:
         description: "GitHub Actions run ID containing the oxford-vocabulary-full artifact"
@@ -83,11 +81,11 @@ jobs:
 
       - name: Translate controlled sample
         env:
-          SAMPLE_LIMIT: ${{ inputs.limit || '20' }}
+          SAMPLE_LIMIT: ${{ inputs.limit || '100' }}
         run: |
           set -euo pipefail
           [[ "$SAMPLE_LIMIT" =~ ^[1-9][0-9]*$ ]] || { echo "::error::limit must be a positive integer"; exit 1; }
-          (( SAMPLE_LIMIT <= 100 )) || { echo "::error::First-run sample limit cannot exceed 100"; exit 1; }
+          (( SAMPLE_LIMIT <= 100 )) || { echo "::error::Controlled sample limit cannot exceed 100"; exit 1; }
           manki-translation translate \
             --input-json data/oxford-vocabulary/vocabulary.json \
             --output-json data/oxford-vocabulary/vocabulary_translated.json \
