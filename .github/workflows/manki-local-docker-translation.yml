@@ -1,0 +1,106 @@
+name: mAnki Local Docker Translation Smoke Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Run containing the immutable oxford-vocabulary-full artifact"
+        required: true
+        default: "49643429616"
+        type: string
+      limit:
+        description: "Small benchmark sample; 1-10 for initial validation"
+        required: true
+        default: "5"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: manki-local-docker-translation
+  cancel-in-progress: false
+
+jobs:
+  local-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      HF_HOME: ${{ github.workspace }}/.cache/huggingface
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: actions/cache@v4
+        with:
+          path: .cache/huggingface
+          key: manki-qwen25-15b-cpu-v1
+
+      - name: Download immutable source vocabulary
+        uses: actions/download-artifact@v7
+        with:
+          name: oxford-vocabulary-full
+          path: data/source
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+
+      - name: Verify source corpus and benchmark limit
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          rows = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))["entries"]
+          assert len(rows) == 30731, f"Expected 30,731 rows, got {len(rows)}"
+          ids = [str(row.get("source_row_id", "")) for row in rows]
+          assert all(ids) and len(set(ids)) == len(ids), "Missing or duplicate source_row_id"
+          limit = int("${{ inputs.limit }}")
+          assert 1 <= limit <= 10, "Initial benchmark is restricted to 1-10 entries"
+          print(f"Source PASS: {len(rows)} entries; benchmark size: {limit}")
+          PY
+
+      - name: Build local CPU Docker image
+        run: docker build -f tools/manki_translation/Dockerfile -t manki-local-translator:ci .
+
+      - name: Run local inference (no API key)
+        run: |
+          mkdir -p data/output
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HF_HOME=/models/huggingface \
+            -e AI_BACKEND=local \
+            -e LOCAL_TORCH_THREADS=2 \
+            -v "$HF_HOME:/models/huggingface" \
+            -v "$PWD/data:/data" \
+            manki-local-translator:ci translate \
+              --backend local \
+              --input-json /data/source/vocabulary.json \
+              --output-json /data/output/vocabulary-local-smoke.json \
+              --limit "${{ inputs.limit }}" \
+              --checkpoint-interval 1
+
+      - name: Validate local results and source immutability
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          source = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))
+          output = json.loads(Path("data/output/vocabulary-local-smoke.json").read_text(encoding="utf-8"))
+          assert len(source["entries"]) == len(output["entries"]) == 30731
+          local_rows = [r for r in output["entries"] if r.get("translation_provider") == "local"]
+          assert len(local_rows) > 0, "No local translations were produced"
+          assert all(isinstance(r.get("meaning_vi"), str) and r["meaning_vi"].strip() for r in local_rows)
+          assert len({r["source_row_id"] for r in output["entries"]}) == 30731
+          print(f"PASS: {len(local_rows)} local translations; source IDs preserved")
+          PY
+
+      - name: Upload benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: manki-local-translation-smoke-${{ github.run_id }}
+          path: data/output/vocabulary-local-smoke.json
+          if-no-files-found: warn
+          retention-days: 14
