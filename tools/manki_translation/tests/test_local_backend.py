@@ -94,6 +94,8 @@ def test_local_translator_uses_context_and_validates_output(monkeypatch):
     translator = LocalQwenTranslator(model="fake-model", torch_threads=1)
     result = translator.translate_one({
         "word": "bank",
+        "definition_en": "the land along the side of a river",
+        "example_sentence_en": "They walked along the bank.",
         "part_of_speech": "noun",
         "topic": "Geography",
         "category": "Rivers",
