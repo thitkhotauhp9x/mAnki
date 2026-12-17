@@ -219,3 +219,61 @@ def test_journal_ignores_truncated_last_line(tmp_path):
     )
 
     assert len(_read_journal(journal)) == 1
+
+
+
+def test_checkpoint_failure_preserves_journal_for_resume(tmp_path, monkeypatch):
+    import hashlib
+
+    import pytest
+
+    import manki_translation.translator as module
+    from manki_translation.models import translation_context
+    from manki_translation.translator import _append_journal, _journal_path
+
+    source, output = tmp_path / "vocabulary.json", tmp_path / "translated.json"
+    row = {
+        "source_row_id": "row-1",
+        "word": "bank",
+        "part_of_speech": "noun",
+        "topic": "Money",
+        "category": "Finance",
+        "cefr_level": "B1",
+    }
+    source.write_text(json.dumps({"entries": [row]}), encoding="utf-8")
+    source_hash = hashlib.sha256(
+        json.dumps(
+            translation_context(row),
+            ensure_ascii=False,
+            sort_keys=True,
+        ).encode("utf-8")
+    ).hexdigest()
+    journal = _journal_path(output)
+    _append_journal(journal, {
+        "source_row_id": "row-1",
+        "source_hash": source_hash,
+        "result": {
+            **row,
+            "meaning_vi": "ngân hàng",
+            "translation_status": "translated_unreviewed",
+            "translation_reviewed": False,
+            "translation_source_hash": source_hash,
+            "translation_usage": {},
+        },
+    })
+    original_journal = journal.read_bytes()
+
+    def fail_checkpoint(path, payload):
+        raise OSError("simulated checkpoint storage failure")
+
+    monkeypatch.setattr(module, "_atomic_write", fail_checkpoint)
+
+    class MustNotTranslate(FakeTranslator):
+        def translate_one(self, record):
+            raise AssertionError("Recovered translation must not be repeated")
+
+    with pytest.raises(OSError, match="simulated checkpoint storage failure"):
+        module.translate_vocabulary(source, output, MustNotTranslate())
+
+    assert journal.read_bytes() == original_journal
+    assert not output.exists()
