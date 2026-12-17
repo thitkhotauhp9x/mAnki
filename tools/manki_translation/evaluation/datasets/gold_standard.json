@@ -1,0 +1,128 @@
+{
+  "dataset_version": "1.0.0",
+  "language_pair": "en-vi",
+  "model_under_test": "Qwen/Qwen2.5-1.5B-Instruct",
+  "description": "Small curated semantic benchmark for local translation regression testing. Expected Vietnamese meanings are manually authored evaluation targets, not claimed to be an Oxford export.",
+  "cases": [
+    {
+      "id": "baa-noun-sheep-sound",
+      "word": "baa",
+      "part_of_speech": "noun",
+      "definition_en": "the sound made by a sheep or lamb",
+      "example_sentence_en": "We heard the baa of a lamb.",
+      "accepted_meanings_vi": ["tiếng be be", "tiếng cừu kêu", "tiếng kêu be be"],
+      "must_not_contain": ["bầu trời", "cười"],
+      "tags": ["polysemy", "noun", "regression"]
+    },
+    {
+      "id": "baa-verb-sheep-sound",
+      "word": "baa",
+      "part_of_speech": "verb",
+      "definition_en": "to make a sound like a sheep or lamb",
+      "example_sentence_en": "The lamb began to baa.",
+      "accepted_meanings_vi": ["kêu be be", "kêu như cừu", "kêu tiếng be be"],
+      "must_not_contain": ["bầu trời", "cười"],
+      "tags": ["polysemy", "verb", "regression"]
+    },
+    {
+      "id": "bank-noun-finance",
+      "word": "bank",
+      "part_of_speech": "noun",
+      "definition_en": "an organization that provides financial services",
+      "example_sentence_en": "She deposited her salary at the bank.",
+      "accepted_meanings_vi": ["ngân hàng"],
+      "must_not_contain": ["bờ sông"],
+      "tags": ["polysemy", "noun"]
+    },
+    {
+      "id": "bank-noun-river",
+      "word": "bank",
+      "part_of_speech": "noun",
+      "definition_en": "the land along the side of a river",
+      "example_sentence_en": "They sat on the bank of the river.",
+      "accepted_meanings_vi": ["bờ sông", "bờ sông suối", "bờ"],
+      "must_not_contain": ["ngân hàng"],
+      "tags": ["polysemy", "noun"]
+    },
+    {
+      "id": "bat-noun-animal",
+      "word": "bat",
+      "part_of_speech": "noun",
+      "definition_en": "a small animal that flies at night and looks like a mouse with wings",
+      "example_sentence_en": "A bat flew out of the cave.",
+      "accepted_meanings_vi": ["con dơi", "dơi"],
+      "must_not_contain": ["gậy bóng chày"],
+      "tags": ["polysemy", "noun"]
+    },
+    {
+      "id": "bat-noun-sports-equipment",
+      "word": "bat",
+      "part_of_speech": "noun",
+      "definition_en": "a specially shaped piece of wood used for hitting the ball in some sports",
+      "example_sentence_en": "He picked up his cricket bat.",
+      "accepted_meanings_vi": ["gậy đánh bóng", "gậy bóng chày", "gậy cricket"],
+      "must_not_contain": ["con dơi"],
+      "tags": ["polysemy", "noun"]
+    },
+    {
+      "id": "bark-verb-dog",
+      "word": "bark",
+      "part_of_speech": "verb",
+      "definition_en": "when a dog barks, it makes a short loud sound",
+      "example_sentence_en": "The dog barked at the stranger.",
+      "accepted_meanings_vi": ["sủa", "lên tiếng sủa"],
+      "must_not_contain": ["vỏ cây"],
+      "tags": ["polysemy", "verb"]
+    },
+    {
+      "id": "bark-noun-tree",
+      "word": "bark",
+      "part_of_speech": "noun",
+      "definition_en": "the outer covering of a tree",
+      "example_sentence_en": "The tree has rough bark.",
+      "accepted_meanings_vi": ["vỏ cây"],
+      "must_not_contain": ["sủa"],
+      "tags": ["polysemy", "noun"]
+    },
+    {
+      "id": "bright-adjective-light",
+      "word": "bright",
+      "part_of_speech": "adjective",
+      "definition_en": "full of light; shining strongly",
+      "example_sentence_en": "The room was bright and warm.",
+      "accepted_meanings_vi": ["sáng", "sáng rõ", "rực sáng"],
+      "must_not_contain": ["thông minh"],
+      "tags": ["polysemy", "adjective"]
+    },
+    {
+      "id": "bright-adjective-intelligent",
+      "word": "bright",
+      "part_of_speech": "adjective",
+      "definition_en": "intelligent and quick to learn",
+      "example_sentence_en": "She is a bright student.",
+      "accepted_meanings_vi": ["thông minh", "sáng dạ", "lanh lợi"],
+      "must_not_contain": ["rực sáng"],
+      "tags": ["polysemy", "adjective"]
+    },
+    {
+      "id": "charge-verb-payment",
+      "word": "charge",
+      "part_of_speech": "verb",
+      "definition_en": "to ask somebody to pay an amount of money for something",
+      "example_sentence_en": "The hotel charges $100 a night.",
+      "accepted_meanings_vi": ["tính phí", "thu tiền", "tính tiền"],
+      "must_not_contain": ["buộc tội"],
+      "tags": ["polysemy", "verb"]
+    },
+    {
+      "id": "charge-verb-accuse",
+      "word": "charge",
+      "part_of_speech": "verb",
+      "definition_en": "to accuse somebody formally of a crime",
+      "example_sentence_en": "He was charged with theft.",
+      "accepted_meanings_vi": ["buộc tội", "truy tố", "cáo buộc"],
+      "must_not_contain": ["tính phí"],
+      "tags": ["polysemy", "verb"]
+    }
+  ]
+}

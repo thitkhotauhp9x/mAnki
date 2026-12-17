@@ -72,7 +72,8 @@ class LocalQwenTranslator:
         system = (
             "Bạn là chuyên gia từ vựng tiếng Anh và biên dịch Anh-Việt. "
             "Chọn nghĩa tiếng Việt phù hợp nhất cho từ/cụm từ dựa trên POS, topic, "
-            "category, CEFR và định nghĩa tiếng Anh gốc. Ưu tiên definition_en để xác định đúng nghĩa. "
+            "category, CEFR và định nghĩa tiếng Anh gốc. "
+            "Ưu tiên definition_en để xác định đúng nghĩa. "
             "Dùng example_sentence_en để phân biệt nghĩa khi có. Không dịch nhãn metadata. "
             "Nếu không có định nghĩa gốc hoặc ngữ cảnh không đủ để xác định nghĩa đáng tin cậy, "
             "đặt needs_review=true. Chỉ trả về JSON hợp lệ với đúng ba khóa: "
@@ -80,7 +81,8 @@ class LocalQwenTranslator:
         )
         user = (
             "Hãy xác định nghĩa tiếng Việt của mục từ sau. "
-            "Ưu tiên một nghĩa ngắn gọn, đúng từ loại và lĩnh vực. " \n            "Nếu definition_en bị thiếu, đặt needs_review=true thay vì đoán.\n"
+            "Ưu tiên một nghĩa ngắn gọn, đúng từ loại và lĩnh vực. "
+            "Nếu definition_en bị thiếu, đặt needs_review=true thay vì đoán.\\n"
             + json.dumps(context, ensure_ascii=False)
         )
         messages = [
