@@ -1,0 +1,106 @@
+name: mAnki Translation Batch Pilot (M1 - 10 records)
+
+on:
+  push:
+    branches:
+      - ops/translation-batch-m1-10-2026-12-17
+    paths:
+      - ".github/workflows/manki-translation-batch-m1.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: manki-translation-batch-m1-10
+  cancel-in-progress: false
+
+env:
+  SOURCE_RUN_ID: "49643429616"
+  CHECKPOINT_PATH: data/checkpoints/translation-state.json
+
+jobs:
+  batch-pilot:
+    name: Submit and verify 10-record Batch
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      AI_MODEL: ${{ secrets.AI_MODEL }}
+      AI_BASE_URL: ${{ secrets.AI_BASE_URL }}
+    steps:
+      - name: Checkout isolated pilot branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/manki_translation/pyproject.toml
+
+      - name: Install translation package and test dependencies
+        working-directory: tools/manki_translation
+        run: |
+          python -m pip install -e ".[test]"
+
+      - name: Run unit tests
+        working-directory: tools/manki_translation
+        run: pytest -q
+
+      - name: Validate Batch API configuration
+        run: |
+          test -n "$OPENAI_API_KEY" || { echo "::error::OPENAI_API_KEY is missing"; exit 1; }
+          test -n "$AI_MODEL" || { echo "::error::AI_MODEL is missing"; exit 1; }
+          test -z "$AI_BASE_URL" || { echo "::error::Batch API pilot requires the official OpenAI endpoint; AI_BASE_URL must be empty"; exit 1; }
+
+      - name: Download immutable source corpus
+        uses: actions/download-artifact@v7
+        with:
+          name: oxford-vocabulary-full
+          path: data/source
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ env.SOURCE_RUN_ID }}
+
+      - name: Verify isolated input and checkpoint
+        run: |
+          test -s data/source/vocabulary.json
+          test -s "$CHECKPOINT_PATH"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          source = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))
+          checkpoint = json.loads(Path("data/checkpoints/translation-state.json").read_text(encoding="utf-8"))
+          assert len(source["entries"]) == 30731
+          assert len(checkpoint["entries"]) == 500
+          assert checkpoint["translated_record_count"] == 500
+          print("PASS: source=30,731; existing checkpoint=500; no checkpoint writes planned")
+          PY
+
+      - name: Run OpenAI Batch API pilot (exactly 10 records)
+        working-directory: tools/manki_translation
+        run: |
+          mkdir -p ../../artifacts/m1
+          python -m manki_translation.batch_pilot \
+            --source ../../data/source/vocabulary.json \
+            --checkpoint ../../data/checkpoints/translation-state.json \
+            --output ../../artifacts/m1/m1-output.json \
+            --manifest ../../artifacts/m1/m1-manifest.json \
+            --limit 10 \
+            --poll-seconds 15 \
+            --timeout-seconds 5400
+
+      - name: Upload M1 evidence (never persist into cumulative checkpoint)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: manki-translation-batch-m1-10
+          path: |
+            artifacts/m1/
+            tools/manki_translation/m1-input.jsonl
+          if-no-files-found: warn
+          retention-days: 30

@@ -49,6 +49,32 @@ Quy tắc:
 - "review_reason" là chuỗi ngắn khi needs_review=true; nếu không thì null hoặc chuỗi rỗng.
 - Không đặt JSON trong Markdown fence và không thêm văn bản bên ngoài JSON."""
 
+def _translation_user_prompt(context: dict[str, Any]) -> str:
+    """Build the shared user prompt for synchronous and Batch translation."""
+    return (
+        "Dịch từ/cụm từ sang tiếng Việt theo ngữ cảnh được cung cấp. "
+        "Ưu tiên nghĩa thuộc Topic và Category; dùng POS và CEFR để tinh chỉnh. "
+        "Không suy diễn thông tin ngoài ngữ cảnh. "
+        "Chỉ trả JSON với đúng 3 khóa: meaning_vi, needs_review, review_reason. "
+        "Không được dùng khóa translation.\n"
+        + json.dumps(context, ensure_ascii=False)
+    )
+
+
+def _chat_completion_body(model: str, prompt: str) -> dict[str, Any]:
+    """Build the shared Chat Completions body used by both translation paths."""
+    return {
+        "model": model,
+        "reasoning_effort": "none",
+        "temperature": 0.2,
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": prompt},
+        ],
+    }
+
+
 
 def _usage_from_response(response: Any) -> dict[str, int]:
     usage = getattr(response, "usage", None)
@@ -114,14 +140,7 @@ class OpenAITranslator:
         if not context["word"]:
             raise ValueError("Missing required source field: word")
 
-        prompt = (
-            "Dịch từ/cụm từ sang tiếng Việt theo ngữ cảnh được cung cấp. "
-            "Ưu tiên nghĩa thuộc Topic và Category; dùng POS và CEFR để tinh chỉnh. "
-            "Không suy diễn thông tin ngoài ngữ cảnh. "
-            "Chỉ trả JSON với đúng 3 khóa: meaning_vi, needs_review, review_reason. "
-            "Không được dùng khóa translation.\n"
-            + json.dumps(context, ensure_ascii=False)
-        )
+        prompt = _translation_user_prompt(context)
         last_error: Exception | None = None
         usage_total = {
             "prompt_tokens": 0,
@@ -131,16 +150,7 @@ class OpenAITranslator:
         }
         for attempt in range(self.max_retries):
             try:
-                request = {
-                    "model": self.model,
-                    "reasoning_effort": "none",
-                    "temperature": 0.2,
-                    "response_format": {"type": "json_object"},
-                    "messages": [
-                        {"role": "system", "content": SYSTEM_PROMPT},
-                        {"role": "user", "content": prompt},
-                    ],
-                }
+                request = _chat_completion_body(self.model, prompt)
                 response = self.client.chat.completions.create(**cast(Any, request))
                 usage_total = _add_usage(usage_total, _usage_from_response(response))
                 raw = response.choices[0].message.content
