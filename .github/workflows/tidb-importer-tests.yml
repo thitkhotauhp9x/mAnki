@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: tidb-importer-tests-${{ github.ref }}
@@ -37,3 +38,25 @@ jobs:
       - name: Run unit tests
         working-directory: tools/tidb_importer
         run: python -m pytest -q
+      - name: Download immutable source and translation recovery artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p data/source data/translations
+          gh run download 49643429616 --repo "${GITHUB_REPOSITORY}" \
+            --name oxford-vocabulary-full --dir data/source
+          gh run download 49744958866 --repo "${GITHUB_REPOSITORY}" \
+            --name manki-full-translation-49744958866 --dir data/translations/49744958866
+          gh run download 49985143777 --repo "${GITHUB_REPOSITORY}" \
+            --name manki-full-translation-49985143777 --dir data/translations/49985143777
+          gh run download 49989699462 --repo "${GITHUB_REPOSITORY}" \
+            --name manki-full-translation-49989699462 --dir data/translations/49989699462
+      - name: Preflight real recovery artifacts (no database connection)
+        working-directory: tools/tidb_importer
+        run: |
+          manki-tidb-import --dry-run \
+            --source ../../data/source/vocabulary.json \
+            --translation 49744958866=../../data/translations/49744958866/vocabulary_translated.json \
+            --translation 49985143777=../../data/translations/49985143777/vocabulary_translated.json \
+            --translation 49989699462=../../data/translations/49989699462/vocabulary_translated.json
