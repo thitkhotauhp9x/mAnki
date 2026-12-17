@@ -1,0 +1,140 @@
+name: TiDB Recovery Import
+
+on:
+  workflow_dispatch:
+    inputs:
+      execute_import:
+        description: "Actually write the validated recovery corpus to TiDB"
+        required: true
+        type: boolean
+        default: false
+      confirmation:
+        description: 'Required only when execute_import is true: type IMPORT_TO_VOCABULARIES'
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: tidb-recovery-import-vocabularies
+  cancel-in-progress: false
+
+jobs:
+  recovery-import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/tidb_importer/pyproject.toml
+
+      - name: Install importer
+        working-directory: tools/tidb_importer
+        run: python -m pip install .
+
+      - name: Download immutable source artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p data/source data/translations
+          curl --fail --silent --show-error --location \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/16929275390/zip" \
+            --output /tmp/manki-source.zip
+          unzip -q /tmp/manki-source.zip -d data/source
+          SOURCE_FILE="$(find data/source -type f -name vocabulary.json -print -quit)"
+          test -n "${SOURCE_FILE}"
+          mkdir -p data/source/normalized
+          cp "${SOURCE_FILE}" data/source/normalized/vocabulary.json
+
+      - name: Download archived translation artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          download_artifact() {
+            local artifact_id="$1"
+            local destination="$2"
+            local archive="/tmp/${artifact_id}.zip"
+            mkdir -p "${destination}"
+            curl --fail --silent --show-error --location \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" \
+              --output "${archive}"
+            unzip -q "${archive}" -d "${destination}"
+            local translation_file
+            translation_file="$(find "${destination}" -type f -name vocabulary_translated.json -print -quit)"
+            test -n "${translation_file}"
+            mkdir -p "${destination}/normalized"
+            cp "${translation_file}" "${destination}/normalized/vocabulary_translated.json"
+          }
+          download_artifact 16985317212 data/translations/49744958866
+          download_artifact 17085500302 data/translations/49985143777
+          download_artifact 17086973629 data/translations/49989699462
+
+      - name: Validate archived inputs and print recovery totals
+        run: |
+          set -euo pipefail
+          manki-tidb-import --dry-run \
+            --source data/source/normalized/vocabulary.json \
+            --translation 49744958866=data/translations/49744958866/normalized/vocabulary_translated.json \
+            --translation 49985143777=data/translations/49985143777/normalized/vocabulary_translated.json \
+            --translation 49989699462=data/translations/49989699462/normalized/vocabulary_translated.json
+
+      - name: Require explicit write confirmation
+        if: ${{ inputs.execute_import }}
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          set -euo pipefail
+          test "${CONFIRMATION}" = "IMPORT_TO_VOCABULARIES" || {
+            echo "::error::Set confirmation to IMPORT_TO_VOCABULARIES to authorize database writes."
+            exit 1
+          }
+          for name in TIDB_HOST TIDB_PORT TIDB_USER TIDB_PASSWORD TIDB_DATABASE; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing required secret: ${name}"
+              exit 1
+            fi
+          done
+        env:
+          TIDB_HOST: ${{ secrets.TIDB_HOST }}
+          TIDB_PORT: ${{ secrets.TIDB_PORT }}
+          TIDB_USER: ${{ secrets.TIDB_USER }}
+          TIDB_PASSWORD: ${{ secrets.TIDB_PASSWORD }}
+          TIDB_DATABASE: ${{ secrets.TIDB_DATABASE }}
+
+      - name: Import validated corpus into TiDB
+        if: ${{ inputs.execute_import }}
+        working-directory: tools/tidb_importer
+        env:
+          TIDB_HOST: ${{ secrets.TIDB_HOST }}
+          TIDB_PORT: ${{ secrets.TIDB_PORT }}
+          TIDB_USER: ${{ secrets.TIDB_USER }}
+          TIDB_PASSWORD: ${{ secrets.TIDB_PASSWORD }}
+          TIDB_DATABASE: ${{ secrets.TIDB_DATABASE }}
+        run: |
+          set -euo pipefail
+          manki-tidb-import \
+            --source ../../data/source/normalized/vocabulary.json \
+            --translation 49744958866=../../data/translations/49744958866/normalized/vocabulary_translated.json \
+            --translation 49985143777=../../data/translations/49985143777/normalized/vocabulary_translated.json \
+            --translation 49989699462=../../data/translations/49989699462/normalized/vocabulary_translated.json
+
+      - name: Explain dry-run outcome
+        if: ${{ !inputs.execute_import }}
+        run: |
+          echo "Dry-run completed. No TiDB connection or database writes were performed."
+          echo "To import, configure the dedicated importer secrets and rerun with execute_import=true plus the exact confirmation phrase."
