@@ -35,7 +35,9 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _selected_source_ids(args: argparse.Namespace, parser: argparse.ArgumentParser) -> set[str] | None:
+def _selected_source_ids(
+    args: argparse.Namespace, parser: argparse.ArgumentParser
+) -> set[str] | None:
     path = args.source_row_ids_file
     if path is None:
         return None
