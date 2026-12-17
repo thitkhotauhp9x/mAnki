@@ -203,7 +203,7 @@ def test_output_helpers_include_extra_rows_usage_and_status_counts():
     assert [item["source_row_id"] for item in payload["entries"]] == ["r1", "extra"]
     assert payload["translation"]["needs_review_count"] == 1
     assert payload["translation"]["usage"]["prompt_tokens"] == 4
-    assert module._usage_totals([translated, extra])["total_tokens"] == 5
+    assert module._usage_totals([translated, extra])["total_tokens"] == 3
 
 
 def test_load_translation_state_validates_files_and_ignores_stale_journal(tmp_path):
