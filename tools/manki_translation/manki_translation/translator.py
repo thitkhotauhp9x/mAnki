@@ -561,7 +561,8 @@ def translate_vocabulary(
         raise ValueError("checkpoint_interval must be >= 1")
     source, output_by_id, journal = _load_translation_state(input_path, output_path)
     if selected_source_row_ids is not None:
-        source_ids = {str(row["source_row_id"]) for row in source["entries"]}\n        unknown_ids = selected_source_row_ids - source_ids
+        source_ids = {str(row["source_row_id"]) for row in source["entries"]}
+        unknown_ids = selected_source_row_ids - source_ids
         if unknown_ids:
             raise ValueError(f"Unknown selected source_row_ids: {sorted(unknown_ids)}")
         selected = [
