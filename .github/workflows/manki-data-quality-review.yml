@@ -48,6 +48,11 @@ jobs:
       - name: Run test suite
         working-directory: tools/manki_translation
         run: python -m pytest
+      - name: Validate Batch Docker Compose and host mounts
+        working-directory: tools/manki_translation
+        run: |
+          cp .env.example .env
+          docker compose -f compose.batch.yaml config --quiet
 
   audit:
     if: github.event_name == 'workflow_dispatch'

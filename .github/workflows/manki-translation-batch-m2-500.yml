@@ -1,0 +1,135 @@
+name: mAnki Translation Batch M2 (500 records)
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Submit a new 500-record Batch or collect an existing one"
+        type: choice
+        required: true
+        default: submit
+        options:
+          - submit
+          - collect
+      manifest_run_id:
+        description: "Previous workflow run ID (required for collect)"
+        type: string
+        required: false
+      checkpoint_run_id:
+        description: "Previous successful collection run ID (for the next 500-word batch)"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: manki-translation-batch-m2-500
+  cancel-in-progress: false
+
+env:
+  SOURCE_RUN_ID: "49643429616"
+  CHECKPOINT_PATH: data/checkpoints/translation-state.json
+  ARTIFACT_NAME: manki-translation-batch-m2-500
+
+jobs:
+  batch:
+    name: ${{ inputs.action == 'submit' && 'Submit 500 translations' || 'Collect and persist Batch results' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      AI_MODEL: ${{ secrets.AI_MODEL }}
+      AI_BASE_URL: ${{ secrets.AI_BASE_URL }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/manki_translation/pyproject.toml
+      - name: Install package and tests
+        working-directory: tools/manki_translation
+        run: python -m pip install -e ".[test]"
+      - name: Run unit tests
+        working-directory: tools/manki_translation
+        run: pytest -q
+      - name: Validate API configuration
+        run: |
+          test -n "$OPENAI_API_KEY" || { echo "::error::OPENAI_API_KEY is missing"; exit 1; }
+          test -n "$AI_MODEL" || { echo "::error::AI_MODEL is missing"; exit 1; }
+          test -z "$AI_BASE_URL" || { echo "::error::Use the official OpenAI endpoint; AI_BASE_URL must be empty"; exit 1; }
+      - name: Download immutable source corpus
+        uses: actions/download-artifact@v7
+        with:
+          name: oxford-vocabulary-full
+          path: data/source
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ env.SOURCE_RUN_ID }}
+      - name: Validate previous run IDs
+        if: inputs.action == 'collect' || inputs.checkpoint_run_id != ''
+        run: |
+          if [ "${{ inputs.action }}" = "collect" ]; then
+            test -n "${{ inputs.manifest_run_id }}" || { echo "::error::manifest_run_id is required for collect"; exit 1; }
+          fi
+      - name: Restore previous Batch manifest and checkpoint
+        if: inputs.action == 'collect'
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ env.ARTIFACT_NAME }}-${{ inputs.manifest_run_id }}
+          path: .
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.manifest_run_id }}
+      - name: Restore latest cumulative checkpoint for a new Batch
+        if: inputs.action == 'submit' && inputs.checkpoint_run_id != ''
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ env.ARTIFACT_NAME }}-${{ inputs.checkpoint_run_id }}
+          path: artifacts/previous
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.checkpoint_run_id }}
+      - name: Install latest checkpoint before selecting next 500
+        if: inputs.action == 'submit' && inputs.checkpoint_run_id != ''
+        run: |
+          test -s artifacts/previous/data/checkpoints/translation-state.json
+          cp artifacts/previous/data/checkpoints/translation-state.json "$CHECKPOINT_PATH"
+      - name: Verify inputs
+        run: |
+          test -s data/source/vocabulary.json
+          test -s "$CHECKPOINT_PATH"
+          if [ "${{ inputs.action }}" = "collect" ]; then
+            test -s artifacts/m2/m2-manifest.json
+          fi
+      - name: Submit exactly 500 records
+        if: inputs.action == 'submit'
+        working-directory: tools/manki_translation
+        run: |
+          mkdir -p ../../artifacts/m2
+          python -m manki_translation.batch_pilot submit \
+            --source ../../data/source/vocabulary.json \
+            --checkpoint "../../$CHECKPOINT_PATH" \
+            --manifest ../../artifacts/m2/m2-manifest.json \
+            --input-jsonl ../../artifacts/m2/m2-input.jsonl
+      - name: Collect existing Batch and persist each valid result
+        if: inputs.action == 'collect'
+        working-directory: tools/manki_translation
+        run: |
+          python -m manki_translation.batch_pilot collect \
+            --source ../../data/source/vocabulary.json \
+            --checkpoint "../../$CHECKPOINT_PATH" \
+            --manifest ../../artifacts/m2/m2-manifest.json \
+            --journal ../../artifacts/m2/m2-journal.jsonl
+      - name: Upload manifest, journal, and evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.ARTIFACT_NAME }}-${{ github.run_id }}
+          path: |
+            artifacts/m2/
+            data/checkpoints/translation-state.json
+          if-no-files-found: warn
+          retention-days: 90

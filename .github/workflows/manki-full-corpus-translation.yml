@@ -17,6 +17,11 @@ on:
         required: true
         default: true
         type: boolean
+      max_words:
+        description: "Maximum number of untranslated words to translate; 0 means no limit"
+        required: true
+        default: 0
+        type: number
 
 permissions:
   contents: read
@@ -27,7 +32,88 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  plan:
+    name: Plan global untranslated-word budget
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/manki_translation/pyproject.toml
+      - name: Validate threshold
+        run: |
+          if ! [[ "${{ inputs.max_words }}" =~ ^[0-9]+$ ]]; then
+            echo "::error::max_words must be a non-negative integer"
+            exit 1
+          fi
+      - name: Download immutable source corpus
+        uses: actions/download-artifact@v7
+        with:
+          name: oxford-vocabulary-full
+          path: data/source
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+      - name: Verify immutable source corpus
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          payload = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))
+          rows = payload.get("entries")
+          if not isinstance(rows, list) or len(rows) != 30731:
+              raise SystemExit("Expected exactly 30,731 source rows")
+          ids = [str(row.get("source_row_id", "")) for row in rows]
+          if not all(ids) or len(set(ids)) != len(ids):
+              raise SystemExit("Source IDs must be present and unique")
+          PY
+      - name: Prepare resume directory
+        run: mkdir -p data/resume data/plan
+      - name: Restore prior shard checkpoints for global planning
+        if: inputs.resume_run_id != ''
+        uses: actions/download-artifact@v7
+        with:
+          pattern: manki-translation-shard-*
+          path: data/resume
+          merge-multiple: true
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.resume_run_id }}
+        continue-on-error: true
+      - name: Verify resume checkpoint availability
+        if: inputs.resume_run_id != ''
+        run: |
+          count=$(find data/resume -maxdepth 1 -type f -name 'shard-*.json' | wc -l)
+          if [ "$count" -eq 0 ]; then
+            echo "::error::No shard checkpoints found in resume_run_id"
+            exit 1
+          fi
+      - name: Install translation package
+        working-directory: tools/manki_translation
+        run: python -m pip install -e .
+      - name: Select untranslated rows across the entire corpus
+        run: |
+          python -m manki_translation.planning \
+            --source data/source/vocabulary.json \
+            --resume-dir data/resume \
+            --output-dir data/plan \
+            --max-words "${{ inputs.max_words }}"
+          cat data/plan/plan-summary.json
+      - name: Upload global translation plan
+        uses: actions/upload-artifact@v7
+        with:
+          name: manki-translation-plan-${{ github.run_id }}
+          path: data/plan/
+          if-no-files-found: error
+          retention-days: 30
+
   translate:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
@@ -60,23 +146,14 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           run-id: ${{ inputs.source_run_id }}
-      - name: Verify source and calculate shard bounds
-        run: |
-          python - <<'PY'
-          import json, os
-          from pathlib import Path
-          payload = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))
-          rows = payload.get("entries")
-          assert isinstance(rows, list) and len(rows) == 30731, "Expected exactly 30,731 source rows"
-          ids = [str(row.get("source_row_id", "")) for row in rows]
-          assert all(ids) and len(set(ids)) == len(ids), "Source IDs must be present and unique"
-          shard = int(os.environ["SHARD_INDEX"])
-          start = shard * 2000
-          count = min(2000, len(rows) - start)
-          assert count > 0, f"Shard {shard} is empty"
-          Path("shard.env").write_text(f"START_INDEX={start}\nSHARD_LIMIT={count}\n", encoding="utf-8")
-          print(f"Verified {len(rows)} source rows; shard {shard}: [{start}, {start + count})")
-          PY
+      - name: Download global untranslated-row plan
+        uses: actions/download-artifact@v7
+        with:
+          name: manki-translation-plan-${{ github.run_id }}
+          path: data/plan
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.run_id }}
       - name: Download prior shard checkpoint when resuming
         if: inputs.resume_run_id != ''
         uses: actions/download-artifact@v7
@@ -102,22 +179,20 @@ jobs:
       - name: Translate shard with durable checkpoints
         run: |
           set -euo pipefail
-          source shard.env
           manki-translation translate \
             --input-json data/source/vocabulary.json \
             --output-json "data/shards/full-shard-${SHARD_INDEX}.json" \
-            --start-index "$START_INDEX" --limit "$SHARD_LIMIT" \
+            --source-row-ids-file "data/plan/shard-${SHARD_INDEX}.json" \
             --checkpoint-interval 25 \
             | tee "data/shards/report-${SHARD_INDEX}.json"
       - name: Retry failed rows once
         if: inputs.retry_failed
         run: |
           set -euo pipefail
-          source shard.env
           manki-translation translate \
             --input-json data/source/vocabulary.json \
             --output-json "data/shards/full-shard-${SHARD_INDEX}.json" \
-            --start-index "$START_INDEX" --limit "$SHARD_LIMIT" \
+            --source-row-ids-file "data/plan/shard-${SHARD_INDEX}.json" \
             --retry-failed --checkpoint-interval 25 \
             | tee "data/shards/retry-report-${SHARD_INDEX}.json"
       - name: Extract shard-only checkpoint
@@ -162,10 +237,12 @@ jobs:
           retention-days: 30
 
   merge-and-audit:
-    needs: translate
-    if: always()
+    needs: [plan, translate]
+    if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      TRANSLATE_JOBS_RESULT: ${{ needs.translate.result }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -187,6 +264,14 @@ jobs:
           pattern: manki-translation-shard-*
           path: data/shards
           merge-multiple: true
+      - name: Download global translation plan
+        uses: actions/download-artifact@v7
+        with:
+          name: manki-translation-plan-${{ github.run_id }}
+          path: data/plan
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.run_id }}
       - name: Install audit package
         working-directory: tools/manki_translation
         run: python -m pip install .
@@ -194,6 +279,7 @@ jobs:
         run: |
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
           from manki_translation.quality import audit_vocabulary
           source = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))
@@ -215,16 +301,52 @@ jobs:
           Path("vocabulary_translated.json").write_text(
               json.dumps(merged, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           report = audit_vocabulary(source, merged, review_sample_size=100)
+          plan = json.loads(Path("data/plan/plan-summary.json").read_text(encoding="utf-8"))
+          selected_ids = {
+              row_id for shard_ids in plan["shards"].values() for row_id in shard_ids
+          }
+          selected_pending = [
+              row_id for row_id in selected_ids
+              if merged_by_id.get(row_id, {}).get("translation_status") is None
+          ]
+          selected_failed = [
+              row_id for row_id in selected_ids
+              if merged_by_id.get(row_id, {}).get("translation_status") == "translation_failed"
+          ]
           report["missing_shards"] = missing_shards
           report["merge_extra_ids"] = extra_ids
+          report["translation_budget"] = {
+              "max_words": plan["max_words"],
+              "eligible_untranslated": plan["eligible_untranslated"],
+              "selected_words": plan["selected_words"],
+              "selected_pending": len(selected_pending),
+              "selected_failed": len(selected_failed),
+              "remaining_unselected": max(
+                  0, plan["eligible_untranslated"] - plan["selected_words"]
+              ),
+          }
           report["translation_completion"] = bool(report.get("translation_completion")) and not missing_shards and not extra_ids
+          report["translation_jobs_result"] = os.environ["TRANSLATE_JOBS_RESULT"]
+          report["translation_run_success"] = (
+              report["translation_jobs_result"] == "success"
+              and bool(report.get("data_completion"))
+              and not missing_shards
+              and not extra_ids
+              and not selected_pending
+              and not selected_failed
+              and not report["errors"]
+              and (
+                  bool(report["translation_completion"])
+                  or int(plan["max_words"]) > 0
+              )
+          )
           Path("data-quality-report.json").write_text(
               json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           Path("translation-review-sample.json").write_text(
               json.dumps(report["review_sample"], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           print(json.dumps({k: v for k, v in report.items() if k != "review_sample"}, ensure_ascii=False, indent=2))
-          if not report["translation_completion"]:
-              raise SystemExit("Translation is incomplete. Use this run ID as resume_run_id to continue missing/failed rows.")
+          if not report["translation_run_success"]:
+              raise SystemExit("The selected translation budget was not completed successfully, or the corpus audit failed. Inspect the report before resuming.")
           PY
       - name: Upload full translated corpus and audit evidence
         if: always()

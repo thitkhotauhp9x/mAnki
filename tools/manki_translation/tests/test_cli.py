@@ -280,3 +280,48 @@ def test_checkpoint_failure_preserves_journal_for_resume(tmp_path, monkeypatch):
 
     assert journal.read_bytes() == original_journal
     assert not output.exists()
+
+
+def test_translate_vocabulary_uses_exact_planned_source_ids(tmp_path):
+    source, output = tmp_path / "vocabulary.json", tmp_path / "translated.json"
+    rows = [{
+        "source_row_id": f"row-{index}",
+        "word": f"word-{index}",
+        "topic": "Money",
+        "category": "Finance",
+    } for index in range(5)]
+    source.write_text(json.dumps({"entries": rows}), encoding="utf-8")
+
+    class RecordingTranslator(FakeTranslator):
+        def __init__(self):
+            self.translated_ids = []
+
+        def translate_one(self, row):
+            self.translated_ids.append(row["source_row_id"])
+            return super().translate_one(row)
+
+    translator = RecordingTranslator()
+    report = translate_vocabulary(
+        source,
+        output,
+        translator,
+        selected_source_row_ids={"row-1", "row-4"},
+    )
+
+    assert report["selected_entries"] == 2
+    assert report["translated_this_run"] == 2
+    assert translator.translated_ids == ["row-1", "row-4"]
+
+
+def test_translate_vocabulary_rejects_unknown_planned_source_ids(tmp_path):
+    import pytest
+
+    source, output = tmp_path / "vocabulary.json", tmp_path / "translated.json"
+    source.write_text(json.dumps({"entries": [{
+        "source_row_id": "row-1", "word": "bank", "topic": "Money", "category": "Finance"
+    }]}), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Unknown selected source_row_ids"):
+        translate_vocabulary(
+            source, output, FakeTranslator(), selected_source_row_ids={"not-in-source"}
+        )

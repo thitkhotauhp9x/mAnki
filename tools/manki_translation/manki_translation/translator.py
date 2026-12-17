@@ -550,6 +550,7 @@ def translate_vocabulary(
     start_index: int = 0,
     retry_failed: bool = False,
     checkpoint_interval: int = 100,
+    selected_source_row_ids: set[str] | None = None,
 ) -> dict:
     """Translate source entries using an append-only journal and periodic atomic checkpoints."""
     if limit < 0:
@@ -559,11 +560,21 @@ def translate_vocabulary(
     if checkpoint_interval < 1:
         raise ValueError("checkpoint_interval must be >= 1")
     source, output_by_id, journal = _load_translation_state(input_path, output_path)
-    selected = (
-        source["entries"][start_index:start_index + limit]
-        if limit
-        else source["entries"][start_index:]
-    )
+    if selected_source_row_ids is not None:
+        source_ids = {str(row["source_row_id"]) for row in source["entries"]}
+        unknown_ids = selected_source_row_ids - source_ids
+        if unknown_ids:
+            raise ValueError(f"Unknown selected source_row_ids: {sorted(unknown_ids)}")
+        selected = [
+            row for row in source["entries"]
+            if str(row["source_row_id"]) in selected_source_row_ids
+        ]
+    else:
+        selected = (
+            source["entries"][start_index:start_index + limit]
+            if limit
+            else source["entries"][start_index:]
+        )
     run = _TranslationRun(
         source=source,
         rows=selected,
