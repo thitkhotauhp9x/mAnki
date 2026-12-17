@@ -176,17 +176,47 @@ def test_translation_captures_token_usage_and_cached_tokens():
 
 def test_translation_slice_selects_expected_source_rows(tmp_path):
     from manki_translation.translator import translate_vocabulary
-    source_rows = [{"source_row_id": str(i), "word": f"word-{i}", "topic": "T", "category": "C"} for i in range(6)]
-    source_path, output_path = tmp_path / "source.json", tmp_path / "output.json"
-    source_path.write_text(json.dumps({"entries": source_rows}), encoding="utf-8")
+
+    source_rows = [
+        {
+            "source_row_id": str(i),
+            "word": f"word-{i}",
+            "topic": "T",
+            "category": "C",
+        }
+        for i in range(6)
+    ]
+    source_path = tmp_path / "source.json"
+    output_path = tmp_path / "output.json"
+    source_path.write_text(
+        json.dumps({"entries": source_rows}),
+        encoding="utf-8",
+    )
+
     class SliceTranslator:
         model = "test-model"
         def translate_one(self, row):
-            return {"meaning_vi": f"nghĩa {row['word']}", "translation_status": "translated_unreviewed",
-                    "translation_reviewed": False, "translation_review_reason": None, "translation_usage": {}}
-    report = translate_vocabulary(source_path, output_path, SliceTranslator(),
-                                  start_index=2, limit=2, checkpoint_interval=1)
+            return {
+                "meaning_vi": f"nghĩa {row['word']}",
+                "translation_status": "translated_unreviewed",
+                "translation_reviewed": False,
+                "translation_review_reason": None,
+                "translation_usage": {},
+            }
+    report = translate_vocabulary(
+        source_path,
+        output_path,
+        SliceTranslator(),
+        start_index=2,
+        limit=2,
+        checkpoint_interval=1,
+    )
     assert report["selected_entries"] == 2
     assert report["translated_this_run"] == 2
     output = json.loads(output_path.read_text(encoding="utf-8"))
-    assert [r["source_row_id"] for r in output["entries"] if r.get("translation_status")] == ["2", "3"]
+    translated_ids = [
+        row["source_row_id"]
+        for row in output["entries"]
+        if row.get("translation_status")
+    ]
+    assert translated_ids == ["2", "3"]

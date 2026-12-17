@@ -1,6 +1,8 @@
 """Typed contracts for context-aware Vietnamese vocabulary translation."""
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -14,9 +16,9 @@ class TranslationOutput(BaseModel):
     review_reason: str | None = None
 
 
-def translation_context(record: dict) -> dict[str, str | None]:
+def translation_context(record: dict[str, Any]) -> dict[str, str | None]:
     """Select only source fields that provide lexical and semantic context."""
-    def clean(value):
+    def clean(value: Any) -> str | None:
         if value is None:
             return None
         text = str(value).strip()

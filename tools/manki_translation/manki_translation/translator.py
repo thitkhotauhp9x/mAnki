@@ -6,13 +6,26 @@ import json
 import os
 import tempfile
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, cast
 
-from openai import OpenAI
+from openai import APIError, OpenAI
 from pydantic import ValidationError
 
 from .models import TranslationOutput, translation_context
+
+
+class TranslationError(RuntimeError):
+    """Translation failure carrying token usage from completed API attempts."""
+
+    def __init__(self, message: str, usage: dict[str, int]) -> None:
+        super().__init__(message)
+        self.usage = usage
+
+    def usage_snapshot(self) -> dict[str, int]:
+        """Return a copy of token usage accumulated before the failure."""
+        return dict(self.usage)
 
 
 SYSTEM_PROMPT = """Bạn là chuyên gia từ vựng tiếng Anh và biên dịch Anh-Việt.
@@ -70,13 +83,14 @@ class OpenAITranslator:
         timeout: float = 60,
         max_retries: int = 3,
         client: Any | None = None,
-        sleep=time.sleep,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         if max_retries < 1:
             raise ValueError("max_retries must be >= 1")
-        self.model = model or os.getenv("AI_MODEL")
-        if not self.model:
+        configured_model = model or os.getenv("AI_MODEL")
+        if not configured_model:
             raise ValueError("AI_MODEL must be configured")
+        self.model = configured_model
         key = api_key or os.getenv("OPENAI_API_KEY")
         if client is None and not key:
             raise ValueError("Set OPENAI_API_KEY before translation")
@@ -88,6 +102,12 @@ class OpenAITranslator:
         )
         self.max_retries = max_retries
         self.sleep = sleep
+
+    def close(self) -> None:
+        """Close the SDK client when it supports explicit cleanup."""
+        close = getattr(self.client, "close", None)
+        if callable(close):
+            close()
 
     def translate_one(self, record: dict) -> dict:
         context = translation_context(record)
@@ -103,19 +123,25 @@ class OpenAITranslator:
             + json.dumps(context, ensure_ascii=False)
         )
         last_error: Exception | None = None
-        usage_total = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "cached_tokens": 0}
+        usage_total = {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "cached_tokens": 0,
+        }
         for attempt in range(self.max_retries):
             try:
-                response = self.client.chat.completions.create(
-                    model=self.model,
-                    reasoning_effort="none",
-                    temperature=0.2,
-                    response_format={"type": "json_object"},
-                    messages=[
+                request = {
+                    "model": self.model,
+                    "reasoning_effort": "none",
+                    "temperature": 0.2,
+                    "response_format": {"type": "json_object"},
+                    "messages": [
                         {"role": "system", "content": SYSTEM_PROMPT},
                         {"role": "user", "content": prompt},
                     ],
-                )
+                }
+                response = self.client.chat.completions.create(**cast(Any, request))
                 usage_total = _add_usage(usage_total, _usage_from_response(response))
                 raw = response.choices[0].message.content
                 if not raw:
@@ -133,18 +159,17 @@ class OpenAITranslator:
                 }
             except (ValidationError, ValueError, IndexError, AttributeError) as exc:
                 last_error = exc
-            except Exception as exc:
-                # The OpenAI SDK may surface transport, rate-limit and server errors
-                # through different subclasses; retry with bounded exponential backoff.
+            except (APIError, RuntimeError) as exc:
+                # Retry transient SDK and runtime adapter errors with bounded backoff.
                 last_error = exc
 
             if attempt + 1 < self.max_retries:
                 self.sleep(min(2**attempt, 8))
 
-        error = RuntimeError(
-            f"Translation failed after {self.max_retries} attempts: {last_error}"
+        error = TranslationError(
+            f"Translation failed after {self.max_retries} attempts: {last_error}",
+            usage_total,
         )
-        error.usage = usage_total
         raise error from last_error
 
 
@@ -160,12 +185,11 @@ def _atomic_write(path: Path, payload: dict) -> None:
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
-    except Exception:
+    finally:
         try:
             os.unlink(temporary)
         except FileNotFoundError:
             pass
-        raise
 
 
 def _journal_path(output_path: Path) -> Path:
@@ -183,7 +207,7 @@ def _read_journal(path: Path) -> list[dict]:
         try:
             line = encoded_line.decode("utf-8").strip()
             record = json.loads(line) if line else None
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             if index == len(lines) - 1:
                 # Remove a torn final append before accepting new journal records.
                 with path.open("r+b") as stream:
@@ -191,7 +215,7 @@ def _read_journal(path: Path) -> list[dict]:
                     stream.flush()
                     os.fsync(stream.fileno())
                 break
-            raise ValueError(f"Corrupt translation journal at line {index + 1}")
+            raise ValueError(f"Corrupt translation journal at line {index + 1}") from exc
         if not line:
             valid_bytes += len(encoded_line)
             continue
@@ -230,12 +254,11 @@ def _clear_journal(path: Path) -> None:
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
-    except Exception:
+    finally:
         try:
             os.unlink(temporary)
         except FileNotFoundError:
             pass
-        raise
 
 
 def _index_entries(entries: list[dict], *, label: str) -> dict[str, dict]:
@@ -269,20 +292,249 @@ def _build_output(source: dict, output_by_id: dict[str, dict], translator: Any) 
         **source,
         "entries": ordered,
         "translation": {
-            "provider": "openai",
+            "provider": getattr(translator, "provider", "openai"),
             "model": getattr(translator, "model", None),
-            "translated_count": sum(row.get("translation_status") == "translated_unreviewed" for row in ordered),
-            "needs_review_count": sum(row.get("translation_status") == "needs_review" for row in ordered),
-            "failed_count": sum(row.get("translation_status") == "translation_failed" for row in ordered),
+            "translated_count": sum(
+                row.get("translation_status") == "translated_unreviewed"
+                for row in ordered
+            ),
+            "needs_review_count": sum(
+                row.get("translation_status") == "needs_review"
+                for row in ordered
+            ),
+            "failed_count": sum(
+                row.get("translation_status") == "translation_failed"
+                for row in ordered
+            ),
             "usage": usage,
         },
+    }
+
+
+@dataclass(frozen=True)
+class _TranslationRun:
+    source: dict
+    rows: list[dict]
+    output_by_id: dict[str, dict]
+    translator: Any
+    journal: Path
+    output_path: Path
+    options: tuple[int, bool]
+
+
+@dataclass
+class _TranslationStats:
+    translated: int = 0
+    skipped: int = 0
+    failed: int = 0
+    checkpoint_count: int = 0
+    pending: int = 0
+    run_usage: dict[str, int] = field(default_factory=lambda: {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "cached_tokens": 0,
+    })
+    failures: list[dict[str, str]] = field(default_factory=list)
+
+def _context_hash(row: dict) -> str:
+    return hashlib.sha256(json.dumps(
+        translation_context(row), ensure_ascii=False, sort_keys=True
+    ).encode("utf-8")).hexdigest()
+
+
+def _load_translation_state(
+    input_path: Path, output_path: Path
+) -> tuple[dict, dict[str, dict], Path]:
+    source = json.loads(input_path.read_text(encoding="utf-8"))
+    if not isinstance(source, dict) or not isinstance(source.get("entries"), list):
+        raise ValueError("Input JSON must contain an entries array")
+    source_by_id = _index_entries(source["entries"], label="Input entries")
+    if output_path.exists():
+        output = json.loads(output_path.read_text(encoding="utf-8"))
+        if not isinstance(output, dict) or not isinstance(output.get("entries"), list):
+            raise ValueError("Output JSON must contain an entries array")
+        existing = _index_entries(output["entries"], label="Output entries")
+        output_by_id = {
+            key: {**row, **existing.get(key, {})} for key, row in source_by_id.items()
+        }
+        output_by_id.update({
+            key: row for key, row in existing.items() if key not in output_by_id
+        })
+    else:
+        output_by_id = {key: dict(row) for key, row in source_by_id.items()}
+    journal = _journal_path(output_path)
+    for record in _read_journal(journal):
+        row_id = str(record["source_row_id"])
+        source_row = source_by_id.get(row_id)
+        if source_row is None or record.get("source_hash") != _context_hash(source_row):
+            continue
+        if isinstance(record.get("result"), dict):
+            output_by_id[row_id] = {
+                **output_by_id.get(row_id, source_row), **record["result"]
+            }
+    return source, output_by_id, journal
+
+
+def _should_skip_translation(
+    previous: dict, source_hash: str, retry_failed: bool
+) -> bool:
+    same_context = previous.get("translation_source_hash") == source_hash
+    status = previous.get("translation_status")
+    if same_context and status in {"translated_unreviewed", "needs_review"}:
+        return True
+    return same_context and status == "translation_failed" and not retry_failed
+
+
+def _build_failed_translation(
+    source_row: dict,
+    current: dict,
+    source_hash: str,
+    translator: Any,
+    error: Exception,
+) -> tuple[dict, dict[str, int], dict[str, str]]:
+    usage = (
+        error.usage_snapshot()
+        if isinstance(error, TranslationError)
+        else getattr(error, "usage", {}) or {}
+    )
+    error_text = f"{type(error).__name__}: {error}"
+    updated = {
+        **current,
+        "meaning_vi": None,
+        "translation_status": "translation_failed",
+        "translation_model": getattr(translator, "model", None),
+        "translation_reviewed": False,
+        "translation_review_reason": None,
+        "translation_usage": usage,
+        "translation_source_hash": source_hash,
+        "translation_error": error_text,
+    }
+    failure = {
+        "source_row_id": str(source_row["source_row_id"]),
+        "word": str(source_row.get("word", "")),
+        "error": error_text,
+    }
+    return updated, usage, failure
+
+
+def _translate_one_row(
+    source_row: dict,
+    output_by_id: dict[str, dict],
+    translator: Any,
+    retry_failed: bool,
+) -> tuple[dict | None, str, dict[str, int], dict[str, str] | None]:
+    row_id = str(source_row["source_row_id"])
+    source_hash = _context_hash(source_row)
+    previous = output_by_id.get(row_id, {})
+    current = {**previous, **source_row}
+    if _should_skip_translation(previous, source_hash, retry_failed):
+        return None, "skipped", {}, None
+    try:
+        result = translator.translate_one(source_row)
+    except (
+        TranslationError, RuntimeError, ValueError, OSError, TypeError, KeyError, IndexError
+    ) as exc:
+        updated, usage, failure = _build_failed_translation(
+            source_row, current, source_hash, translator, exc
+        )
+        return updated, "failed", usage, failure
+    updated = {**current, **result, "translation_source_hash": source_hash}
+    return updated, "translated", result.get("translation_usage") or {}, None
+
+def _write_translation_checkpoint(run: _TranslationRun, stats: _TranslationStats) -> None:
+    payload = _build_output(run.source, run.output_by_id, run.translator)
+    _atomic_write(run.output_path, payload)
+    _clear_journal(run.journal)
+    stats.pending = 0
+    stats.checkpoint_count += 1
+
+
+def _record_translation(
+    run: _TranslationRun, stats: _TranslationStats, source_row: dict
+) -> None:
+    updated, outcome, usage, failure = _translate_one_row(
+        source_row, run.output_by_id, run.translator, run.options[1]
+    )
+    if outcome == "skipped":
+        stats.skipped += 1
+        return
+    stats.run_usage = _add_usage(stats.run_usage, usage)
+    if outcome == "translated":
+        stats.translated += 1
+    else:
+        stats.failed += 1
+        if failure is not None:
+            stats.failures.append(failure)
+    if updated is None:
+        raise RuntimeError("Translation outcome did not include an updated row")
+    row_id = str(source_row["source_row_id"])
+    run.output_by_id[row_id] = updated
+    _append_journal(run.journal, {
+        "source_row_id": row_id,
+        "source_hash": updated["translation_source_hash"],
+        "result": updated,
+    })
+    stats.pending += 1
+    if stats.pending >= run.options[0]:
+        _write_translation_checkpoint(run, stats)
+
+
+def _translate_rows(run: _TranslationRun) -> _TranslationStats:
+    stats = _TranslationStats()
+    for source_row in run.rows:
+        _record_translation(run, stats, source_row)
+    journal_has_data = run.journal.exists() and run.journal.stat().st_size > 0
+    if stats.pending or not run.output_path.exists() or journal_has_data:
+        _write_translation_checkpoint(run, stats)
+    return stats
+
+
+def _translation_cost(model: str | None, usage: dict[str, int]) -> float | None:
+    if model != "gpt-6-luna":
+        return None
+    return round(
+        (usage["prompt_tokens"] - usage["cached_tokens"]) * 0.10 / 1_000_000
+        + usage["cached_tokens"] * 0.01 / 1_000_000
+        + usage["completion_tokens"] * 0.50 / 1_000_000,
+        8,
+    )
+
+
+def _translation_report(run: _TranslationRun, stats: _TranslationStats) -> dict[str, Any]:
+    model = getattr(run.translator, "model", None)
+    usage = stats.run_usage
+    pricing_note = (
+        "Standard gpt-6-luna rates: $0.10/1M uncached input, "
+        "$0.01/1M cached input, and $0.50/1M output tokens."
+        if model == "gpt-6-luna"
+        else "No price estimate: model pricing is not configured."
+    )
+    return {
+        "source_entries": len(run.source["entries"]),
+        "selected_entries": len(run.rows),
+        "translated_this_run": stats.translated,
+        "skipped_existing": stats.skipped,
+        "failed_this_run": stats.failed,
+        "needs_review_total": sum(
+            row.get("translation_status") == "needs_review"
+            for row in run.output_by_id.values()
+        ),
+        "token_usage_this_run": usage,
+        "estimated_cost_usd_this_run": _translation_cost(model, usage),
+        "pricing_note": pricing_note,
+        "checkpoint_interval": run.options[0],
+        "checkpoints_written": stats.checkpoint_count,
+        "journal_path": str(run.journal),
+        "output": str(run.output_path),
+        "failures": stats.failures,
     }
 
 
 def translate_vocabulary(
     input_path: Path,
     output_path: Path,
-    translator,
+    translator: Any,
     *,
     limit: int = 0,
     start_index: int = 0,
@@ -296,132 +548,19 @@ def translate_vocabulary(
         raise ValueError("start_index must be >= 0")
     if checkpoint_interval < 1:
         raise ValueError("checkpoint_interval must be >= 1")
-
-    source = json.loads(input_path.read_text(encoding="utf-8"))
-    if not isinstance(source, dict) or not isinstance(source.get("entries"), list):
-        raise ValueError("Input JSON must contain an entries array")
-    source_by_id = _index_entries(source["entries"], label="Input entries")
-
-    if output_path.exists():
-        output = json.loads(output_path.read_text(encoding="utf-8"))
-        if not isinstance(output, dict) or not isinstance(output.get("entries"), list):
-            raise ValueError("Output JSON must contain an entries array")
-        existing_output_by_id = _index_entries(output["entries"], label="Output entries")
-        output_by_id = {
-            key: {**row, **existing_output_by_id.get(key, {})}
-            for key, row in source_by_id.items()
-        }
-        for key, row in existing_output_by_id.items():
-            if key not in output_by_id:
-                output_by_id[key] = row
-    else:
-        output_by_id = {key: dict(row) for key, row in source_by_id.items()}
-
-    journal = _journal_path(output_path)
-    for record in _read_journal(journal):
-        row_id = str(record["source_row_id"])
-        source_row = source_by_id.get(row_id)
-        if source_row is None:
-            continue
-        expected_hash = hashlib.sha256(json.dumps(
-            translation_context(source_row), ensure_ascii=False, sort_keys=True
-        ).encode("utf-8")).hexdigest()
-        if record.get("source_hash") == expected_hash and isinstance(record.get("result"), dict):
-            output_by_id[row_id] = {**output_by_id.get(row_id, source_row), **record["result"]}
-
-    rows = source["entries"][start_index:start_index + limit] if limit else source["entries"][start_index:]
-    translated = skipped = failed = checkpoint_count = 0
-    run_usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "cached_tokens": 0}
-    failures: list[dict[str, str]] = []
-    pending = 0
-
-    def checkpoint() -> None:
-        nonlocal pending, checkpoint_count
-        payload = _build_output(source, output_by_id, translator)
-        _atomic_write(output_path, payload)
-        _clear_journal(journal)
-        pending = 0
-        checkpoint_count += 1
-
-    for source_row in rows:
-        row_id = str(source_row["source_row_id"])
-        context = translation_context(source_row)
-        source_hash = hashlib.sha256(json.dumps(
-            context, ensure_ascii=False, sort_keys=True
-        ).encode("utf-8")).hexdigest()
-        previous = output_by_id.get(row_id, {})
-        current = {**previous, **source_row}
-        status = previous.get("translation_status")
-        same_context = previous.get("translation_source_hash") == source_hash
-
-        if same_context and status in {"translated_unreviewed", "needs_review"}:
-            skipped += 1
-            continue
-        if same_context and status == "translation_failed" and not retry_failed:
-            skipped += 1
-            continue
-
-        try:
-            result = translator.translate_one(source_row)
-            run_usage = _add_usage(run_usage, result.get("translation_usage") or {})
-            updated = {
-                **current,
-                **result,
-                "translation_source_hash": source_hash,
-            }
-            translated += 1
-        except Exception as exc:
-            usage = getattr(exc, "usage", {}) or {}
-            run_usage = _add_usage(run_usage, usage)
-            updated = {
-                **current,
-                "meaning_vi": None,
-                "translation_status": "translation_failed",
-                "translation_model": getattr(translator, "model", None),
-                "translation_reviewed": False,
-                "translation_review_reason": None,
-                "translation_usage": usage,
-                "translation_source_hash": source_hash,
-                "translation_error": f"{type(exc).__name__}: {exc}",
-            }
-            failures.append({
-                "source_row_id": row_id,
-                "word": str(source_row.get("word", "")),
-                "error": updated["translation_error"],
-            })
-            failed += 1
-
-        output_by_id[row_id] = updated
-        _append_journal(journal, {
-            "source_row_id": row_id,
-            "source_hash": source_hash,
-            "result": updated,
-        })
-        pending += 1
-        if pending >= checkpoint_interval:
-            checkpoint()
-
-    if pending or not output_path.exists() or (journal.exists() and journal.stat().st_size > 0):
-        checkpoint()
-
-    output_entries = list(output_by_id.values())
-    return {
-        "source_entries": len(source["entries"]),
-        "selected_entries": len(rows),
-        "translated_this_run": translated,
-        "skipped_existing": skipped,
-        "failed_this_run": failed,
-        "needs_review_total": sum(row.get("translation_status") == "needs_review" for row in output_entries),
-        "token_usage_this_run": run_usage,
-        "estimated_cost_usd_this_run": round(
-            (run_usage["prompt_tokens"] - run_usage["cached_tokens"]) * 0.10 / 1_000_000
-            + run_usage["cached_tokens"] * 0.01 / 1_000_000
-            + run_usage["completion_tokens"] * 0.50 / 1_000_000, 8
-        ) if getattr(translator, "model", None) == "gpt-6-luna" else None,
-        "pricing_note": "Standard gpt-6-luna rates: $0.10/1M uncached input, $0.01/1M cached input, and $0.50/1M output tokens." if getattr(translator, "model", None) == "gpt-6-luna" else "No price estimate: model pricing is not configured.",
-        "checkpoint_interval": checkpoint_interval,
-        "checkpoints_written": checkpoint_count,
-        "journal_path": str(journal),
-        "output": str(output_path),
-        "failures": failures,
-    }
+    source, output_by_id, journal = _load_translation_state(input_path, output_path)
+    selected = (
+        source["entries"][start_index:start_index + limit]
+        if limit
+        else source["entries"][start_index:]
+    )
+    run = _TranslationRun(
+        source=source,
+        rows=selected,
+        output_by_id=output_by_id,
+        translator=translator,
+        journal=journal,
+        output_path=output_path,
+        options=(checkpoint_interval, retry_failed),
+    )
+    return _translation_report(run, _translate_rows(run))

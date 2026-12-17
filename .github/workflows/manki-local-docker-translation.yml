@@ -1,0 +1,195 @@
+name: mAnki Local Docker Translation Pilot (2 entries per worker)
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Run containing the immutable oxford-vocabulary-full artifact"
+        required: true
+        default: "49643429616"
+        type: string
+      worker_count:
+        description: "Number of isolated workers (start with 1; each worker handles 2 entries)"
+        required: true
+        default: "1"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: manki-local-docker-translation
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          WORKER_COUNT: ${{ inputs.worker_count }}
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          count = int(os.environ["WORKER_COUNT"])
+          if not 1 <= count <= 8:
+              raise SystemExit("worker_count must be between 1 and 8")
+          print("matrix=" + json.dumps({"worker_index": list(range(count))}))
+          PY
+
+  local-workers:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      HF_HOME: ${{ github.workspace }}/.cache/huggingface
+      WORKER_INDEX: ${{ matrix.worker_index }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: actions/cache@v5
+        with:
+          path: .cache/huggingface
+          key: manki-qwen25-1.5b-cpu-v1
+
+      - name: Download immutable source vocabulary
+        uses: actions/download-artifact@v7
+        with:
+          name: oxford-vocabulary-full
+          path: data/source
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+
+      - name: Verify source corpus and worker shard
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from tools.manki_translation.manki_translation.quality import PRESERVED_FIELDS
+          from tools.manki_translation.manki_translation.worker import worker_bounds
+          rows = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))["entries"]
+          assert len(rows) == 30731, f"Expected 30,731 rows, got {len(rows)}"
+          ids = [str(row.get("source_row_id", "")) for row in rows]
+          assert all(ids) and len(set(ids)) == len(ids), "Missing or duplicate source_row_id"
+          start, end = worker_bounds(len(rows), int(os.environ["WORKER_INDEX"]), 2)
+          print(f"Worker {os.environ['WORKER_INDEX']}: rows [{start}, {end})")
+          PY
+
+      - name: Build local CPU Docker image
+        run: docker build -f Dockerfile -t manki-local-translator:ci tools/manki_translation
+
+      - name: Run local inference (no API key)
+        run: |
+          mkdir -p data/output "$HF_HOME"
+          test -w "$HF_HOME"
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HF_HOME=/models/huggingface \
+            -e AI_BACKEND=local \
+            -e LOCAL_TORCH_THREADS=2 \
+            -v "$HF_HOME:/models/huggingface" \
+            -v "$PWD/data:/data" \
+            manki-local-translator:ci translate \
+              --backend local \
+              --input-json /data/source/vocabulary.json \
+              --output-json "/data/output/worker-${WORKER_INDEX}.json" \
+              --worker-index "$WORKER_INDEX" \
+              --checkpoint-interval 1
+
+      - name: Validate worker result and source immutability
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from tools.manki_translation.manki_translation.quality import PRESERVED_FIELDS
+          from tools.manki_translation.manki_translation.worker import worker_bounds
+          source = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))
+          output = json.loads(Path(f"data/output/worker-{os.environ['WORKER_INDEX']}.json").read_text(encoding="utf-8"))
+          rows = source["entries"]
+          start, end = worker_bounds(len(rows), int(os.environ["WORKER_INDEX"]), 2)
+          expected_ids = [str(r["source_row_id"]) for r in rows[start:end]]
+          local_rows = [r for r in output["entries"] if r.get("translation_provider") == "local"]
+          actual_ids = [str(r["source_row_id"]) for r in local_rows]
+          assert actual_ids == expected_ids, f"Worker shard mismatch: expected {expected_ids}, got {actual_ids}"
+          assert all(isinstance(r.get("meaning_vi"), str) and r["meaning_vi"].strip() for r in local_rows)
+          assert [str(r["source_row_id"]) for r in output["entries"]] == [str(r["source_row_id"]) for r in rows]
+          for index, original in enumerate(rows):
+              translated = output["entries"][index]
+              for field in PRESERVED_FIELDS:
+                  assert translated.get(field) == original.get(field), f"Source field changed: {field} at row {index}"
+          print(f"PASS worker {os.environ['WORKER_INDEX']}: exactly {len(expected_ids)} assigned entries; no out-of-shard translations")
+          PY
+
+      - name: Upload worker evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: manki-local-worker-${{ matrix.worker_index }}-${{ github.run_id }}
+          path: data/output/worker-${{ matrix.worker_index }}.json
+          if-no-files-found: warn
+          retention-days: 14
+
+
+  merge-workers:
+    needs: [plan, local-workers]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Download immutable source vocabulary
+        uses: actions/download-artifact@v7
+        with:
+          name: oxford-vocabulary-full
+          path: data/source
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+
+      - name: Download all worker outputs
+        uses: actions/download-artifact@v7
+        with:
+          pattern: manki-local-worker-*-${{ github.run_id }}
+          path: worker-results
+          merge-multiple: true
+
+      - name: Validate and merge worker outputs
+        env:
+          WORKER_COUNT: ${{ inputs.worker_count }}
+        run: |
+          export PYTHONPATH="$GITHUB_WORKSPACE/tools/manki_translation"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from manki_translation.worker import merge_worker_outputs
+          count = int(os.environ["WORKER_COUNT"])
+          worker_files = [Path("worker-results") / f"worker-{index}.json" for index in range(count)]
+          missing = [str(path) for path in worker_files if not path.is_file()]
+          if missing:
+              raise SystemExit(f"Missing worker artifacts: {missing}")
+          report = merge_worker_outputs(
+              Path("data/source/vocabulary.json"),
+              worker_files,
+              Path("data/output/vocabulary-local-merged.json"),
+          )
+          print(report)
+          PY
+
+      - name: Upload merged corpus
+        uses: actions/upload-artifact@v7
+        with:
+          name: manki-local-translation-merged-${{ github.run_id }}
+          path: data/output/vocabulary-local-merged.json
+          if-no-files-found: error
+          retention-days: 30

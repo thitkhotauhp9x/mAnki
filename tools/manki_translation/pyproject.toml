@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "manki-translation"
-version = "0.2.0"
+version = "0.3.0"
 description = "Context-aware translation of existing mAnki vocabulary JSON"
 requires-python = ">=3.12"
 dependencies = [
@@ -14,7 +14,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8.3,<9", "pytest-cov>=6,<7"]
+local = [
+  "torch>=2.6,<2.7",
+  "transformers>=4.48,<4.50",
+  "accelerate>=1.2,<2",
+]
+test = ["pytest>=8.3,<9", "pytest-cov>=6,<7", "mypy>=1.13,<2", "pylint>=3.3,<5"]
 
 [project.scripts]
 manki-translation = "manki_translation.cli:main"
@@ -26,3 +31,41 @@ addopts = "-ra"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["manki_translation*"]
+
+
+[tool.mypy]
+python_version = "3.12"
+files = ["manki_translation"]
+check_untyped_defs = true
+disallow_untyped_defs = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+warn_return_any = true
+ignore_missing_imports = true
+
+[tool.pylint.main]
+py-version = "3.12"
+recursive = true
+ignore-paths = ["tests/.*"]
+
+[tool.pylint.messages_control]
+disable = [
+  "missing-module-docstring",
+  "missing-class-docstring",
+  "missing-function-docstring",
+]
+
+[tool.pylint.format]
+max-line-length = 100
+
+[tool.pylint.design]
+max-args = 8
+
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F"]

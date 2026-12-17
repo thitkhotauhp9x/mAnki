@@ -65,7 +65,8 @@ def test_api_failure_is_recorded_and_retry_is_explicit(tmp_path):
 
     report = translate_vocabulary(source, output, FailingTranslator())
     assert report["failed_this_run"] == 1
-    assert json.loads(output.read_text())["entries"][0]["translation_status"] == "translation_failed"
+    result = json.loads(output.read_text())
+    assert result["entries"][0]["translation_status"] == "translation_failed"
 
     retry = translate_vocabulary(source, output, FakeTranslator(), retry_failed=True)
     assert retry["translated_this_run"] == 1
@@ -204,7 +205,8 @@ def test_checkpoint_interval_batches_output_writes(tmp_path, monkeypatch):
     assert report["checkpoints_written"] == 3
     assert len(writes) == 3
     assert report["token_usage_this_run"]["total_tokens"] == 60
-    assert json.loads(output.read_text(encoding="utf-8"))["translation"]["usage"]["total_tokens"] == 60
+    result = json.loads(output.read_text(encoding="utf-8"))
+    assert result["translation"]["usage"]["total_tokens"] == 60
 
 
 def test_journal_ignores_truncated_last_line(tmp_path):
@@ -217,3 +219,64 @@ def test_journal_ignores_truncated_last_line(tmp_path):
     )
 
     assert len(_read_journal(journal)) == 1
+    assert journal.read_text(encoding="utf-8") == (
+        json.dumps({"source_row_id": "row-1", "result": {}}) + "\n"
+    )
+
+
+
+def test_checkpoint_failure_preserves_journal_for_resume(tmp_path, monkeypatch):
+    import hashlib
+
+    import pytest
+
+    import manki_translation.translator as module
+    from manki_translation.models import translation_context
+    from manki_translation.translator import _append_journal, _journal_path
+
+    source, output = tmp_path / "vocabulary.json", tmp_path / "translated.json"
+    row = {
+        "source_row_id": "row-1",
+        "word": "bank",
+        "part_of_speech": "noun",
+        "topic": "Money",
+        "category": "Finance",
+        "cefr_level": "B1",
+    }
+    source.write_text(json.dumps({"entries": [row]}), encoding="utf-8")
+    source_hash = hashlib.sha256(
+        json.dumps(
+            translation_context(row),
+            ensure_ascii=False,
+            sort_keys=True,
+        ).encode("utf-8")
+    ).hexdigest()
+    journal = _journal_path(output)
+    _append_journal(journal, {
+        "source_row_id": "row-1",
+        "source_hash": source_hash,
+        "result": {
+            **row,
+            "meaning_vi": "ngân hàng",
+            "translation_status": "translated_unreviewed",
+            "translation_reviewed": False,
+            "translation_source_hash": source_hash,
+            "translation_usage": {},
+        },
+    })
+    original_journal = journal.read_bytes()
+
+    def fail_checkpoint(_path, _payload):
+        raise OSError("simulated checkpoint storage failure")
+
+    monkeypatch.setattr(module, "_atomic_write", fail_checkpoint)
+
+    class MustNotTranslate(FakeTranslator):
+        def translate_one(self, record):
+            raise AssertionError("Recovered translation must not be repeated")
+
+    with pytest.raises(OSError, match="simulated checkpoint storage failure"):
+        module.translate_vocabulary(source, output, MustNotTranslate())
+
+    assert journal.read_bytes() == original_journal
+    assert not output.exists()

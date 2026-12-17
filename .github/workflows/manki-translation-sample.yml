@@ -32,10 +32,12 @@ permissions:
 
 concurrency:
   group: manki-translation-sample
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   translate-sample:
+    # Never call a paid translation API automatically on push or pull_request.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

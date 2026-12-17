@@ -1,24 +1,37 @@
-name: mAnki Translation Pipeline Tests
+name: mAnki Translation CI/CD
 
 on:
   pull_request:
     paths:
       - "tools/manki_translation/**"
       - ".github/workflows/manki-translation-tests.yml"
+      - ".github/workflows/manki-local-docker-translation.yml"
   push:
     branches:
       - main
+      - feat/local-docker-translation
+    tags:
+      - "manki-translation-v*"
     paths:
       - "tools/manki_translation/**"
       - ".github/workflows/manki-translation-tests.yml"
+      - ".github/workflows/manki-local-docker-translation.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: manki-translation-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  tests:
+  quality:
+    name: Python quality gates
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/manki_translation
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -26,9 +39,68 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: tools/manki_translation/pyproject.toml
-      - name: Install package and tests
-        working-directory: tools/manki_translation
-        run: python -m pip install -e ".[test]"
-      - name: Run unit tests
-        working-directory: tools/manki_translation
-        run: python -m pytest
+      - name: Install package and quality tools
+        run: python -m pip install -e ".[test]" "mypy>=1.13,<2" "pylint>=3.3,<5" "ruff>=0.9,<1"
+      - name: Ruff lint
+        run: python -m ruff check manki_translation tests
+      - name: Mypy
+        run: python -m mypy
+      - name: Pylint
+        run: python -m pylint manki_translation
+      - name: Pytest with coverage
+        run: python -m pytest --cov=manki_translation --cov-report=term-missing --cov-report=xml
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: manki-translation-coverage-${{ github.run_id }}
+          path: tools/manki_translation/coverage.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
+  docker-build:
+    name: Build local translator image
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build CPU-only translator image (no inference)
+        run: docker build --pull -f tools/manki_translation/Dockerfile -t manki-local-translator:ci tools/manki_translation
+
+  publish:
+    name: Publish translator image to GHCR
+    needs: [quality, docker-build]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/manki-translation-v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v4.4.1
+      - uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Generate image metadata
+        id: meta
+        uses: docker/metadata-action@v6.2.0
+        with:
+          images: ghcr.io/thitkhotauhp9x/manki-local-translator
+          tags: |
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=ref,event=tag
+            type=sha,prefix=sha-
+      - name: Build and publish
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: tools/manki_translation
+          push: true
+          platforms: linux/amd64
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=manki-local-translator
+          cache-to: type=gha,mode=max,scope=manki-local-translator
+          provenance: true
+          sbom: true
