@@ -219,6 +219,9 @@ def test_journal_ignores_truncated_last_line(tmp_path):
     )
 
     assert len(_read_journal(journal)) == 1
+    assert journal.read_text(encoding="utf-8") == (
+        json.dumps({"source_row_id": "row-1", "result": {}}) + "\n"
+    )
 
 
 
