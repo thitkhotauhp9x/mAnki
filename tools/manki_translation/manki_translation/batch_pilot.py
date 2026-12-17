@@ -137,7 +137,8 @@ def _parse_output_line(
     }
 
 
-# The function is an orchestration boundary for input, remote Batch lifecycle, and audit.\ndef run_pilot(
+# The function is an orchestration boundary for input, remote Batch lifecycle, and audit.
+def run_pilot(
     source_path: Path,
     checkpoint_path: Path,
     output_path: Path,
