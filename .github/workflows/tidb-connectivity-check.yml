@@ -1,7 +1,9 @@
 name: TiDB Connectivity Check
 
 on:
-  pull_request:
+  push:
+    branches:
+      - 'feat/tidb-github-actions-connectivity-check'
     paths:
       - '.github/workflows/tidb-connectivity-check.yml'
   workflow_dispatch:
