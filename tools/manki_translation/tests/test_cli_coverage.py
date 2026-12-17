@@ -68,6 +68,7 @@ def test_cli_main_uses_openai_backend_and_explicit_options(tmp_path, monkeypatch
         "start_index": 2,
         "retry_failed": True,
         "checkpoint_interval": 5,
+        "selected_source_row_ids": None,
     }
 
 
