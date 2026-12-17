@@ -120,7 +120,7 @@ jobs:
         run: |
           python -m manki_translation.batch_persistent collect \
             --source ../../data/source/vocabulary.json \
-            --checkpoint ../../$CHECKPOINT_PATH \
+            --checkpoint "../../$CHECKPOINT_PATH" \
             --manifest ../../artifacts/m2/m2-manifest.json \
             --journal ../../artifacts/m2/m2-journal.jsonl
       - name: Upload manifest, journal, and evidence
