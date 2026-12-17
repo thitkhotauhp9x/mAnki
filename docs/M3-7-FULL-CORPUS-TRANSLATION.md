@@ -31,3 +31,22 @@ selected count, selected pending/failed counts, and remaining unselected count.
 A deliberately capped run can succeed when every selected row is completed,
 while `translation_completion` remains false until the entire corpus is done.
 Use the resulting run ID as `resume_run_id` to continue with the remaining rows.
+
+## Resume from completed-corpus artifacts
+
+Use `resume_corpus_run_ids` when prior runs produced a
+`manki-full-translation-<run-id>` artifact but did not preserve all shard
+checkpoints. Supply comma-separated run IDs, for example:
+
+`49744958866,49985143777`
+
+The workflow downloads each full-corpus artifact, validates every source ID,
+checks preserved source fields and the translation-context hash, and rejects
+conflicting translations. It then reconstructs all 16 source-ordered shard
+checkpoints and makes those checkpoints available to both the planner and
+translation workers. Existing translations with a valid context hash are
+skipped; only untranslated or stale rows are selected.
+
+Choose exactly one resume mode per run: `resume_run_id` for prior shard
+artifacts, or `resume_corpus_run_ids` for full-corpus artifacts. The two
+inputs cannot be used together. The immutable source corpus remains unchanged.
