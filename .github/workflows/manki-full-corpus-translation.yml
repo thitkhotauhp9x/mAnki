@@ -59,6 +59,19 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           run-id: ${{ inputs.source_run_id }}
+      - name: Verify immutable source corpus
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          payload = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))
+          rows = payload.get("entries")
+          if not isinstance(rows, list) or len(rows) != 30731:
+              raise SystemExit("Expected exactly 30,731 source rows")
+          ids = [str(row.get("source_row_id", "")) for row in rows]
+          if not all(ids) or len(set(ids)) != len(ids):
+              raise SystemExit("Source IDs must be present and unique")
+          PY
       - name: Prepare resume directory
         run: mkdir -p data/resume data/plan
       - name: Restore prior shard checkpoints for global planning
@@ -72,6 +85,14 @@ jobs:
           repository: ${{ github.repository }}
           run-id: ${{ inputs.resume_run_id }}
         continue-on-error: true
+      - name: Verify resume checkpoint availability
+        if: inputs.resume_run_id != ''
+        run: |
+          count=$(find data/resume -maxdepth 1 -type f -name 'shard-*.json' | wc -l)
+          if [ "$count" -eq 0 ]; then
+            echo "::error::No shard checkpoints found in resume_run_id"
+            exit 1
+          fi
       - name: Install translation package
         working-directory: tools/manki_translation
         run: python -m pip install -e .
