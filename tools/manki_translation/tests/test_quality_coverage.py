@@ -104,16 +104,21 @@ def test_internal_row_inspector_handles_missing_invalid_and_failed_statuses():
     original = source()
     quality._inspect_translation_row("1", {**original}, original, issues)
     quality._inspect_translation_row(
-        "2", {**source("2"), "translation_status": "unknown"},
-        source("2"), issues,
+        "2", {
+            **source("2"), "topic": "changed",
+            "translation_status": "unknown",
+        }, source("2"), issues,
     )
     quality._inspect_translation_row(
-        "3", {**source("3"), "translation_status": "translation_failed"},
-        source("3"), issues,
+        "3", {
+            **source("3"), "translation_status": "translated_unreviewed",
+            "meaning_vi": "meaning", "translation_source_hash": "hash",
+            "translation_reviewed": True,
+        }, source("3"), issues,
     )
     assert issues["pending_count"] == 1
     assert issues["invalid_status"] == ["2"]
-    assert issues["failed_count"] == 1
+    assert issues["failed_count"] == 0
 
 
 def test_internal_meaning_and_usage_inspectors_cover_all_validation_paths():
@@ -154,13 +159,16 @@ def test_audit_translation_reports_duplicate_extra_invalid_and_pending_rows():
         ),
     ]
     report = quality.audit_vocabulary(
-        {"entries": [original]},
+        {"entries": [
+            original, source("pending"), source("failed"),
+            source("invalid"), source("bad-review"),
+        ]},
         {"entries": rows},
         review_sample_size=2,
     )
     assert "translated_identity_errors" in report["errors"]
     assert "translated_unknown_source_ids" in report["errors"]
-    assert report["translated_extra_ids_count"] == 5
+    assert report["translated_extra_ids_count"] == 1
     assert report["translation_pending_count"] == 1
     assert report["translation_failed_count"] == 1
     assert report["translated_source_field_mismatch_count"] == 1
@@ -215,4 +223,32 @@ def test_audit_records_invalid_usage_for_a_matched_translation():
     original = source("usage")
     row = translated("usage", translation_usage={"prompt_tokens": -1})
     quality._record_translation_issues("usage", row, original, issues)
+    assert issues["invalid_usage"] == ["usage"]
+
+
+
+def test_internal_record_inspector_covers_invalid_failed_reviewed_and_usage_rows():
+    issues = quality._new_translation_issues()
+    original = source("valid")
+    quality._record_translation_issues(
+        "valid",
+        translated("valid", translation_reviewed=True),
+        original,
+        issues,
+    )
+    quality._record_translation_issues(
+        "invalid", translated("invalid", translation_status="unknown"),
+        source("invalid"), issues,
+    )
+    quality._record_translation_issues(
+        "failed", translated("failed", translation_status="translation_failed"),
+        source("failed"), issues,
+    )
+    quality._record_translation_issues(
+        "usage", translated("usage", translation_usage={"prompt_tokens": -1}),
+        source("usage"), issues,
+    )
+    assert issues["reviewed_count"] == 1
+    assert issues["invalid_status"] == ["invalid"]
+    assert issues["failed_count"] == 1
     assert issues["invalid_usage"] == ["usage"]
