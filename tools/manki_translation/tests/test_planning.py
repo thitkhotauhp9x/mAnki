@@ -105,3 +105,28 @@ def test_negative_limit_is_rejected(tmp_path, max_words):
     source.write_text(json.dumps({"entries": [_row(0)]}), encoding="utf-8")
     with pytest.raises(ValueError, match="max_words must be >= 0"):
         build_translation_plan(source, tmp_path / "resume", max_words=max_words)
+
+
+def test_failed_rows_still_consume_the_untranslated_budget(tmp_path):
+    rows = [_row(index) for index in range(3)]
+    source = tmp_path / "source.json"
+    resume = tmp_path / "resume"
+    resume.mkdir()
+    source.write_text(json.dumps({"entries": rows}), encoding="utf-8")
+    failed = {
+        **rows[0],
+        "meaning_vi": None,
+        "translation_status": "translation_failed",
+        "translation_source_hash": _context_hash(rows[0]),
+    }
+    (resume / "shard-0.json").write_text(
+        json.dumps({"entries": [failed, rows[1], rows[2]]}), encoding="utf-8"
+    )
+
+    plan = build_translation_plan(
+        source, resume, max_words=1, shard_size=3, shard_count=1
+    )
+
+    assert plan["eligible_untranslated"] == 3
+    assert plan["selected_words"] == 1
+    assert plan["shards"]["0"] == ["row-0"]
