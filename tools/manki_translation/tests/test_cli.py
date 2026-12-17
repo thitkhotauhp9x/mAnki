@@ -287,8 +287,8 @@ def test_translate_vocabulary_uses_exact_planned_source_ids(tmp_path):
     rows = [{
         "source_row_id": f"row-{index}",
         "word": f"word-{index}",
-        "topic": "General",
-        "category": "Other",
+        "topic": "Money",
+        "category": "Finance",
     } for index in range(5)]
     source.write_text(json.dumps({"entries": rows}), encoding="utf-8")
 
