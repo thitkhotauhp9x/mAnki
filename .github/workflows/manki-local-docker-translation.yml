@@ -184,6 +184,8 @@ jobs:
               Path("data/output/vocabulary-local-merged.json"),
           )
           print(report)
+          PY
+
       - name: Upload merged corpus
         uses: actions/upload-artifact@v7
         with:
