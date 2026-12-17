@@ -129,6 +129,7 @@ def _pilot_inputs(tmp_path: Path):
     checkpoint = tmp_path / "checkpoint.json"
     output = tmp_path / "out" / "pilot.json"
     manifest = tmp_path / "out" / "manifest.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
     source_rows = [row(str(index)) for index in range(30_731)]
     source.write_text(json.dumps({"entries": source_rows}), encoding="utf-8")
     checkpoint.write_text(json.dumps({
