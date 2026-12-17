@@ -242,6 +242,7 @@ def collect_batch(
         raise RuntimeError("Completed Batch has no output_file_id")
     content = api.files.content(batch.output_file_id).content.decode("utf-8")
     seen: set[str] = set()
+    seen_source_ids: set[str] = set()
     errors: list[dict[str, str]] = []
     for raw_line in content.splitlines():
         if not raw_line.strip():
@@ -255,6 +256,7 @@ def collect_batch(
         seen.add(custom_id)
         row = rows_by_custom[custom_id]
         row_id = str(row["source_row_id"])
+        seen_source_ids.add(row_id)
         try:
             result = _parse_output_line(line, rows_by_custom, manifest["model"])
             _persist_one(checkpoint_path, journal_path, checkpoint, source_by_id, result)
@@ -264,7 +266,7 @@ def collect_batch(
             _atomic_write(manifest_path, manifest)
         except (ValueError, TypeError, KeyError) as exc:
             errors.append({"source_row_id": row_id, "error": str(exc)})
-    missing = sorted(set(manifest["source_row_ids"]) - seen)
+    missing = sorted(set(manifest["source_row_ids"]) - seen_source_ids)
     manifest["status"] = "collected" if not missing and not errors else "partial"
     manifest["missing_source_row_ids"] = missing
     manifest["row_errors"] = errors
