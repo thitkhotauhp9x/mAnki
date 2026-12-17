@@ -20,13 +20,12 @@ jobs:
       TIDB_PORT: ${{ secrets.TIDB_PORT }}
       TIDB_USER: ${{ secrets.TIDB_USER }}
       TIDB_PASSWORD: ${{ secrets.TIDB_PASSWORD }}
-      TIDB_DATABASE: ${{ secrets.TIDB_DATABASE }}
     steps:
       - name: Check required secrets
         shell: bash
         run: |
           set -euo pipefail
-          for name in TIDB_HOST TIDB_PORT TIDB_USER TIDB_PASSWORD TIDB_DATABASE; do
+          for name in TIDB_HOST TIDB_PORT TIDB_USER TIDB_PASSWORD; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Missing GitHub Actions secret: ${name}"
               exit 1
@@ -52,7 +51,6 @@ jobs:
               port=int(os.environ["TIDB_PORT"]),
               user=os.environ["TIDB_USER"],
               password=os.environ["TIDB_PASSWORD"],
-              database=os.environ["TIDB_DATABASE"],
               ssl_ca="/etc/ssl/certs/ca-certificates.crt",
               ssl_verify_cert=True,
               ssl_verify_identity=True,
@@ -60,14 +58,14 @@ jobs:
           )
           try:
               cursor = connection.cursor()
-              cursor.execute("SELECT VERSION(), DATABASE()")
-              version, database = cursor.fetchone()
+              cursor.execute("SELECT VERSION()")
+              version = cursor.fetchone()[0]
               cursor.execute("SELECT 1")
               assert cursor.fetchone()[0] == 1
-              print(f"Connection: PASS")
+              print("Connection: PASS")
               print(f"Server version: {version}")
-              print(f"Selected database: {database}")
               print("TLS certificate and hostname verification: enabled")
+              print("Database selection: intentionally omitted for least-privilege connectivity check")
               cursor.close()
           finally:
               connection.close()
