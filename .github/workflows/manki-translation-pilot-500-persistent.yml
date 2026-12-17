@@ -56,7 +56,8 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           run-id: ${{ env.SOURCE_RUN_ID }}
-      - name: Download initial 50-record seed
+      - name: Download initial 50-record seed (bootstrap only)
+        if: ${{ !hashFiles('data/checkpoints/translation-state.json') }}
         uses: actions/download-artifact@v7
         with:
           name: manki-translation-pilot-50
@@ -156,6 +157,7 @@ jobs:
           repository: ${{ github.repository }}
           run-id: ${{ env.SOURCE_RUN_ID }}
       - name: Download initial seed for first run
+        if: ${{ !hashFiles('data/checkpoints/translation-state.json') }}
         uses: actions/download-artifact@v7
         with:
           name: manki-translation-pilot-50
