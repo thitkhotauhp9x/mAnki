@@ -155,3 +155,58 @@ def test_planning_main_writes_one_json_file_per_shard(tmp_path, monkeypatch, cap
     summary = json.loads((output / "plan-summary.json").read_text(encoding="utf-8"))
     assert summary["selected_words"] == 1
     assert '"selected_words": 1' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("payload", "options", "message"),
+    [
+        ("[]", {}, "Source JSON must contain"),
+        (json.dumps({"entries": [None]}), {}, "Source entries must be JSON objects"),
+        (json.dumps({"entries": [{"word": "missing-id"}]}), {}, "missing source_row_id"),
+        (json.dumps({"entries": [_row(0), _row(0)]}), {}, "duplicate source_row_id"),
+        (json.dumps({"entries": [_row(0), _row(1)]}), {"shard_size": 1, "shard_count": 1}, "exceeds configured shard capacity"),
+    ],
+)
+def test_source_validation_rejects_invalid_corpus(tmp_path, payload, options, message):
+    source = tmp_path / "source.json"
+    source.write_text(payload, encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        build_translation_plan(source, tmp_path / "resume", **options)
+
+
+@pytest.mark.parametrize(
+    ("checkpoint_payload", "message"),
+    [
+        ("[]", "Invalid checkpoint artifact"),
+        (json.dumps({"entries": [None]}), "Invalid row in checkpoint artifact"),
+        (json.dumps({"entries": [{"source_row_id": "unknown"}]}), "Unknown or missing checkpoint"),
+        (json.dumps({"entries": [_row(0), _row(0)]}), "Duplicate checkpoint source_row_id"),
+    ],
+)
+def test_resume_checkpoint_validation_rejects_corruption(
+    tmp_path, checkpoint_payload, message
+):
+    source = tmp_path / "source.json"
+    resume = tmp_path / "resume"
+    resume.mkdir()
+    source.write_text(json.dumps({"entries": [_row(0)]}), encoding="utf-8")
+    (resume / "shard-0.json").write_text(checkpoint_payload, encoding="utf-8")
+
+    with pytest.raises(ValueError, match=message):
+        build_translation_plan(
+            source, resume, max_words=1, shard_size=1, shard_count=1
+        )
+
+
+@pytest.mark.parametrize(
+    ("shard_size", "shard_count"),
+    [(0, 1), (1, 0)],
+)
+def test_invalid_shard_configuration_is_rejected(tmp_path, shard_size, shard_count):
+    source = tmp_path / "source.json"
+    source.write_text(json.dumps({"entries": [_row(0)]}), encoding="utf-8")
+    with pytest.raises(ValueError, match="shard_size and shard_count must be >= 1"):
+        build_translation_plan(
+            source, tmp_path / "resume",
+            shard_size=shard_size, shard_count=shard_count,
+        )
