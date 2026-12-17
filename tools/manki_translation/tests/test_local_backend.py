@@ -102,7 +102,7 @@ def test_local_translator_uses_context_and_validates_output(monkeypatch):
 
     user_prompt = captured["messages"][1]["content"]
     assert '"topic": "Geography"' in user_prompt
-    assert '"category": "Rivers"' in user_prompt
+    assert '"category": "Rivers"' in user_prompt\n    assert '"definition_en": "the land along the side of a river"' in user_prompt\n    assert '"example_sentence_en": "They walked along the bank."' in user_prompt
     assert result["meaning_vi"] == "bờ sông"
     assert result["translation_provider"] == "local"
     assert result["translation_status"] == "translated_unreviewed"
