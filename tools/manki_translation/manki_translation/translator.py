@@ -23,6 +23,10 @@ class TranslationError(RuntimeError):
         super().__init__(message)
         self.usage = usage
 
+    def usage_snapshot(self) -> dict[str, int]:
+        """Return a copy of token usage accumulated before the failure."""
+        return dict(self.usage)
+
 
 SYSTEM_PROMPT = """Bạn là chuyên gia từ vựng tiếng Anh và biên dịch Anh-Việt.
 Hãy chọn nghĩa tiếng Việt phù hợp nhất dựa trên Word, Topic, Category, POS và CEFR.
@@ -181,12 +185,11 @@ def _atomic_write(path: Path, payload: dict) -> None:
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
-    except Exception:
+    finally:
         try:
             os.unlink(temporary)
         except FileNotFoundError:
             pass
-        raise
 
 
 def _journal_path(output_path: Path) -> Path:
@@ -251,12 +254,11 @@ def _clear_journal(path: Path) -> None:
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
-    except Exception:
+    finally:
         try:
             os.unlink(temporary)
         except FileNotFoundError:
             pass
-        raise
 
 
 def _index_entries(entries: list[dict], *, label: str) -> dict[str, dict]:
@@ -391,7 +393,11 @@ def _build_failed_translation(
     translator: Any,
     error: Exception,
 ) -> tuple[dict, dict[str, int], dict[str, str]]:
-    usage = getattr(error, "usage", {}) or {}
+    usage = (
+        error.usage_snapshot()
+        if isinstance(error, TranslationError)
+        else getattr(error, "usage", {}) or {}
+    )
     error_text = f"{type(error).__name__}: {error}"
     updated = {
         **current,
