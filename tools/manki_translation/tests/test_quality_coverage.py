@@ -57,7 +57,7 @@ def test_review_sample_rejects_negative_and_handles_zero_and_missing_ids():
         quality.build_review_sample([], -1)
     assert quality.build_review_sample([translated()], 0) == []
     rows = [
-        {"translation_status": "needs_review", "meaning_vi": "x"},
+        {"source_row_id": "priority", "translation_status": "needs_review", "meaning_vi": "x"},
         translated("2", topic=None, category=None),
         {"translation_status": "translated_unreviewed", "source_row_id": ""},
     ]
@@ -142,8 +142,8 @@ def test_audit_translation_reports_duplicate_extra_invalid_and_pending_rows():
         translated("failed", translation_status="translation_failed", meaning_vi=""),
         translated(
             "invalid", translation_status="not-a-status",
-            translation_usage={"prompt_tokens": -1},
         ),
+        translated("usage-bad", translation_usage={"prompt_tokens": -1}),
         translated(
             "bad-review", translation_reviewed="yes",
             translation_source_hash=None, meaning_vi=" ",
@@ -156,7 +156,7 @@ def test_audit_translation_reports_duplicate_extra_invalid_and_pending_rows():
     )
     assert "translated_identity_errors" in report["errors"]
     assert "translated_unknown_source_ids" in report["errors"]
-    assert report["translated_extra_ids_count"] == 3
+    assert report["translated_extra_ids_count"] == 6
     assert report["translation_pending_count"] == 1
     assert report["translation_failed_count"] == 1
     assert report["translated_source_field_mismatch_count"] == 1
