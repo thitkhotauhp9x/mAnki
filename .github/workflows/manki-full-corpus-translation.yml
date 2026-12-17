@@ -313,6 +313,7 @@ jobs:
               and not extra_ids
               and not selected_pending
               and not selected_failed
+              and not report["errors"]
               and (
                   bool(report["translation_completion"])
                   or int(plan["max_words"]) > 0
