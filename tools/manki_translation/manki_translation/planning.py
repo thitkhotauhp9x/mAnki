@@ -72,7 +72,7 @@ def build_translation_plan(
     eligible_total = 0
     for source_index, row in enumerate(rows):
         previous = previous_by_id.get(source_ids[source_index], row)
-        if _should_skip_translation(previous, _context_hash(row), retry_failed=False):
+        if _should_skip_translation(previous, _context_hash(row), retry_failed=True):
             continue
         eligible_total += 1
         if max_words and selected_total >= max_words:
