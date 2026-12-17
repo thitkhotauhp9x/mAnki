@@ -144,7 +144,10 @@ def test_collect_replays_journal_before_polling_existing_batch(tmp_path: Path, m
     manifest_path = tmp_path / "manifest.json"
     journal_path = tmp_path / "journal.jsonl"
     source_path.write_text(json.dumps({"entries": source_rows}), encoding="utf-8")
-    checkpoint_path.write_text(json.dumps({"entries": [], "translated_record_count": 0}), encoding="utf-8")
+    checkpoint_path.write_text(
+        json.dumps({"entries": [], "translated_record_count": 0}),
+        encoding="utf-8",
+    )
     row = source_rows[0]
     from manki_translation.translator import _context_hash
     result = {
@@ -154,7 +157,12 @@ def test_collect_replays_journal_before_polling_existing_batch(tmp_path: Path, m
         "translation_model": "test-model",
         "translation_reviewed": False,
         "translation_review_reason": None,
-        "translation_usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2, "cached_tokens": 0},
+        "translation_usage": {
+            "prompt_tokens": 1,
+            "completion_tokens": 1,
+            "total_tokens": 2,
+            "cached_tokens": 0,
+        },
         "translation_source_hash": _context_hash(row),
     }
     _append_journal(journal_path, {
