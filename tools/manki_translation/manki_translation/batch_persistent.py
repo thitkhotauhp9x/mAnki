@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -16,60 +15,10 @@ from .batch_pilot import (
     _parse_output_line,
     _read_payload,
     _request_line,
+    select_pending as _select_pending,
 )
 from .quality import PRESERVED_FIELDS
-from .translator import _context_hash
-
-
-def _atomic_json(path: Path, payload: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            json.dump(payload, stream, ensure_ascii=False, indent=2)
-            stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    finally:
-        try:
-            os.unlink(temporary)
-        except FileNotFoundError:
-            pass
-
-
-def _append_journal(path: Path, record: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    encoded = (json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
-    with path.open("ab") as stream:
-        stream.write(encoded)
-        stream.flush()
-        os.fsync(stream.fileno())
-
-
-def _read_journal(path: Path) -> list[dict[str, Any]]:
-    if not path.exists():
-        return []
-    raw = path.read_bytes()
-    lines = raw.splitlines(keepends=True)
-    records: list[dict[str, Any]] = []
-    valid_bytes = 0
-    for index, line in enumerate(lines):
-        try:
-            item = json.loads(line.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            if index != len(lines) - 1:
-                raise ValueError(f"Corrupt journal at line {index + 1}") from exc
-            with path.open("r+b") as stream:
-                stream.truncate(valid_bytes)
-                stream.flush()
-                os.fsync(stream.fileno())
-            break
-        if not isinstance(item, dict) or not isinstance(item.get("result"), dict):
-            raise ValueError(f"Invalid journal record at line {index + 1}")
-        records.append(item)
-        valid_bytes += len(line)
-    return records
+from .translator import (\n    _append_journal,\n    _atomic_write,\n    _context_hash,\n    _read_journal,\n)
 
 
 def _persist_one(
@@ -109,7 +58,7 @@ def _persist_one(
             for row in checkpoint["entries"]
         ]
     checkpoint["translated_record_count"] = len(checkpoint["entries"])
-    _atomic_json(checkpoint_path, checkpoint)
+    _atomic_write(checkpoint_path, checkpoint)
 
 
 def _replay_journal(
@@ -183,7 +132,7 @@ def submit_batch(
     client: Any | None = None,
     model: str | None = None,
 ) -> dict[str, Any]:
-    """Prepare and submit exactly 500 records; persist Batch ID before returning."""
+    """Prepare and submit exactly 500 records; persist Batch ID before returning."""\n    # pylint: disable=too-many-locals
     configured_model = model or os.getenv("AI_MODEL", "").strip()
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not configured_model or not api_key:
@@ -248,7 +197,7 @@ def collect_batch(
     *,
     client: Any | None = None,
 ) -> dict[str, Any]:
-    """Collect a previously submitted Batch and persist each valid row immediately."""
+    """Collect a previously submitted Batch and persist each valid row immediately."""\n    # pylint: disable=too-many-locals,too-many-statements
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not api_key and client is None:
         raise ValueError("OPENAI_API_KEY is required")
