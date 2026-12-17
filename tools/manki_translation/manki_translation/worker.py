@@ -62,6 +62,7 @@ def _validate_worker_output_rows(
     rows: list[dict],
     source_rows: list[dict],
     source_ids: list[str],
+    *,
     start: int,
     end: int,
 ) -> tuple[list[dict], list[str]]:
@@ -108,7 +109,7 @@ def _read_worker_shard(
     if any(not isinstance(row, dict) for row in rows):
         raise ValueError(f"Worker {worker_index} entries must contain objects only")
     return _validate_worker_output_rows(
-        worker_index, rows, source_rows, source_ids, start, end
+        worker_index, rows, source_rows, source_ids, start=start, end=end
     )
 
 
