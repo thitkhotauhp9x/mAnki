@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from manki_translation.quality import PRESERVED_FIELDS
 from manki_translation.worker import worker_bounds
 
 
@@ -60,13 +61,26 @@ def _write_worker_file(path, source_rows, translated_ids):
     path.write_text(json.dumps({"entries": rows}, ensure_ascii=False), encoding="utf-8")
 
 
+def _complete_source_row(row_id):
+    return {
+        "source_row_id": row_id,
+        "word": f"word-{row_id}",
+        "topic": "Topic",
+        "category": "Category",
+        "word_list": "List",
+        "sublist_id": "list-1",
+        "word_list_url": "https://example.test/list",
+        "word_url": f"https://example.test/{row_id}",
+        "cefr_level": "B1",
+        "part_of_speech": "noun",
+        "part_of_speech_status": "provided",
+    }
+
+
 def test_merge_worker_outputs_combines_disjoint_shards(tmp_path):
     from manki_translation.worker import merge_worker_outputs
 
-    source_rows = [
-        {"source_row_id": str(i), "word": f"word{i}", "part_of_speech": "noun"}
-        for i in range(5)
-    ]
+    source_rows = [_complete_source_row(str(i)) for i in range(5)]
     source_path = tmp_path / "source.json"
     source_path.write_text(json.dumps({"entries": source_rows}), encoding="utf-8")
     paths = [tmp_path / "worker0.json", tmp_path / "worker1.json"]
@@ -89,10 +103,7 @@ def test_merge_worker_outputs_combines_disjoint_shards(tmp_path):
 def test_merge_worker_outputs_rejects_wrong_worker_shard(tmp_path):
     from manki_translation.worker import merge_worker_outputs
 
-    source_rows = [
-        {"source_row_id": str(i), "word": f"word{i}"}
-        for i in range(4)
-    ]
+    source_rows = [_complete_source_row(str(i)) for i in range(4)]
     source_path = tmp_path / "source.json"
     source_path.write_text(json.dumps({"entries": source_rows}), encoding="utf-8")
     worker_path = tmp_path / "worker0.json"
@@ -105,10 +116,7 @@ def test_merge_worker_outputs_rejects_wrong_worker_shard(tmp_path):
 def test_merge_worker_outputs_rejects_modified_source_metadata(tmp_path):
     from manki_translation.worker import merge_worker_outputs
 
-    source_rows = [
-        {"source_row_id": str(i), "word": f"word{i}"}
-        for i in range(2)
-    ]
+    source_rows = [_complete_source_row(str(i)) for i in range(2)]
     source_path = tmp_path / "source.json"
     source_path.write_text(json.dumps({"entries": source_rows}), encoding="utf-8")
     worker_path = tmp_path / "worker0.json"
@@ -118,5 +126,56 @@ def test_merge_worker_outputs_rejects_modified_source_metadata(tmp_path):
     altered[1].update({"translation_provider": "local", "meaning_vi": "y"})
     worker_path.write_text(json.dumps({"entries": altered}), encoding="utf-8")
 
-    with pytest.raises(ValueError, match="changed source field"):
+    with pytest.raises(ValueError, match="changed source field word"):
+        merge_worker_outputs(source_path, [worker_path], tmp_path / "merged.json")
+
+
+@pytest.mark.parametrize("field", PRESERVED_FIELDS)
+def test_merge_worker_outputs_rejects_changes_to_every_preserved_field(tmp_path, field):
+    from manki_translation.worker import merge_worker_outputs
+
+    source_rows = [_complete_source_row("0"), _complete_source_row("1")]
+    source_path = tmp_path / "source.json"
+    source_path.write_text(json.dumps({"entries": source_rows}), encoding="utf-8")
+    worker_path = tmp_path / "worker0.json"
+    _write_worker_file(worker_path, source_rows, {"0", "1"})
+
+    altered = json.loads(worker_path.read_text(encoding="utf-8"))
+    altered["entries"][0][field] = "tampered"
+    worker_path.write_text(json.dumps(altered), encoding="utf-8")
+
+    with pytest.raises(ValueError, match=f"changed source field {field}"):
+        merge_worker_outputs(source_path, [worker_path], tmp_path / "merged.json")
+
+
+def test_merge_worker_outputs_rejects_reordered_source_rows(tmp_path):
+    from manki_translation.worker import merge_worker_outputs
+
+    source_rows = [_complete_source_row(str(i)) for i in range(4)]
+    source_path = tmp_path / "source.json"
+    source_path.write_text(json.dumps({"entries": source_rows}), encoding="utf-8")
+    worker_path = tmp_path / "worker0.json"
+    _write_worker_file(worker_path, source_rows, {"0", "1"})
+
+    payload = json.loads(worker_path.read_text(encoding="utf-8"))
+    payload["entries"][0], payload["entries"][1] = (
+        payload["entries"][1],
+        payload["entries"][0],
+    )
+    worker_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="source entry order or identity mismatch"):
+        merge_worker_outputs(source_path, [worker_path], tmp_path / "merged.json")
+
+
+def test_merge_worker_outputs_rejects_non_object_worker_entries(tmp_path):
+    from manki_translation.worker import merge_worker_outputs
+
+    source_rows = [_complete_source_row("0"), _complete_source_row("1")]
+    source_path = tmp_path / "source.json"
+    source_path.write_text(json.dumps({"entries": source_rows}), encoding="utf-8")
+    worker_path = tmp_path / "worker0.json"
+    worker_path.write_text(json.dumps({"entries": [None, None]}), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="entries must contain objects only"):
         merge_worker_outputs(source_path, [worker_path], tmp_path / "merged.json")
