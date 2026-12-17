@@ -140,7 +140,7 @@ def _pilot_inputs(tmp_path: Path):
 
 
 def _fake_openai(monkeypatch, source, *, status="completed", output_lines=None,
-                 error_file_id=None):
+                 error_file_id=None, request_counts=None):
     class Files:
         def create(self, **kwargs):
             return SimpleNamespace(id="input-file")
@@ -161,7 +161,7 @@ def _fake_openai(monkeypatch, source, *, status="completed", output_lines=None,
     batch = SimpleNamespace(
         id="batch-1",
         status=status,
-        request_counts=None,
+        request_counts=request_counts,
         output_file_id="output-file" if output_lines is not None else None,
         error_file_id=error_file_id,
     )
@@ -286,3 +286,98 @@ def test_run_pilot_rejects_identity_mismatch_and_source_mutation(tmp_path, monke
     _fake_openai(monkeypatch, source_row, output_lines=[changed])
     with pytest.raises(ValueError, match="Source field topic changed"):
         pilot.run_pilot(*_run_args(paths), limit=1, poll_seconds=0)
+
+
+
+def test_run_pilot_rejects_custom_id_collisions(tmp_path, monkeypatch):
+    paths = _pilot_inputs(tmp_path)
+    monkeypatch.setenv("AI_MODEL", "model")
+    monkeypatch.setenv("OPENAI_API_KEY", "key")
+    monkeypatch.setattr(pilot, "_custom_id", lambda _row_id: "same-id")
+    with pytest.raises(ValueError, match="custom_id values are not unique"):
+        pilot.run_pilot(*_run_args(paths), limit=2)
+
+
+def test_run_pilot_rejects_whitespace_translation_and_bad_source_hash(
+    tmp_path, monkeypatch
+):
+    paths = _pilot_inputs(tmp_path)
+    source_row = paths[-1]
+    _fake_openai(
+        monkeypatch, source_row,
+        output_lines=[output_line(source_row, content=json.dumps({
+            "meaning_vi": " ", "needs_review": False,
+        }))],
+    )
+    monkeypatch.setenv("AI_MODEL", "model")
+    monkeypatch.setenv("OPENAI_API_KEY", "key")
+    monkeypatch.setattr(pilot.time, "sleep", lambda _: None)
+    with pytest.raises(ValueError, match="Empty Vietnamese translation"):
+        pilot.run_pilot(*_run_args(paths), limit=1, poll_seconds=0)
+
+    paths = _pilot_inputs(tmp_path)
+    source_row = paths[-1]
+    _fake_openai(monkeypatch, source_row, output_lines=[output_line(source_row)])
+    real_parse = pilot._parse_output_line
+
+    def wrong_hash(*args, **kwargs):
+        result = real_parse(*args, **kwargs)
+        result["translation_source_hash"] = "wrong"
+        return result
+
+    monkeypatch.setattr(pilot, "_parse_output_line", wrong_hash)
+    with pytest.raises(ValueError, match="Source hash mismatch"):
+        pilot.run_pilot(*_run_args(paths), limit=1, poll_seconds=0)
+
+
+def test_run_pilot_rejects_failed_idempotency_proof(tmp_path, monkeypatch):
+    paths = _pilot_inputs(tmp_path)
+    source_row = paths[-1]
+    _fake_openai(monkeypatch, source_row, output_lines=[output_line(source_row)])
+    monkeypatch.setenv("AI_MODEL", "model")
+    monkeypatch.setenv("OPENAI_API_KEY", "key")
+    monkeypatch.setattr(pilot.time, "sleep", lambda _: None)
+    original_index = pilot._index_rows
+
+    def hide_pilot_rows(rows, label):
+        if label == "pilot output":
+            return {}
+        return original_index(rows, label)
+
+    monkeypatch.setattr(pilot, "_index_rows", hide_pilot_rows)
+    with pytest.raises(AssertionError, match="Idempotency check skipped"):
+        pilot.run_pilot(*_run_args(paths), limit=1, poll_seconds=0)
+
+
+def test_batch_pilot_main_runs_as_module(tmp_path, monkeypatch, capsys):
+    import runpy
+    import sys
+    import openai
+
+    paths = _pilot_inputs(tmp_path)
+    source_row = paths[-1]
+    client = _fake_openai(
+        monkeypatch,
+        source_row,
+        output_lines=[output_line(source_row)],
+        request_counts=SimpleNamespace(model_dump=lambda: {"completed": 1}),
+    )
+    monkeypatch.setattr(openai, "OpenAI", lambda **_kwargs: client)
+    monkeypatch.setenv("AI_MODEL", "model")
+    monkeypatch.setenv("OPENAI_API_KEY", "key")
+    monkeypatch.setattr(pilot.time, "sleep", lambda _: None)
+    monkeypatch.setattr(sys, "argv", [
+        "manki-batch-pilot",
+        "--source", str(paths[0]),
+        "--checkpoint", str(paths[1]),
+        "--output", str(paths[2]),
+        "--manifest", str(paths[3]),
+        "--limit", "1",
+        "--poll-seconds", "0",
+    ])
+
+    runpy.run_module("manki_translation.batch_pilot", run_name="__main__")
+
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["returned"] == 1
+    assert printed["idempotency_passed"] is True
