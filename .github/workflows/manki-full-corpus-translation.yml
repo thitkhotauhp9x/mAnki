@@ -229,13 +229,11 @@ jobs:
       - name: Create unchanged checkpoint for empty shard
         if: steps.planned-rows.outputs.selected_count == '0'
         run: |
-          if [ ! -f "data/shards/full-shard-${SHARD_INDEX}.json" ]; then
-            python - <<'PY'
+          python - <<'PY'
           import json
           import os
           from pathlib import Path
           shard = int(os.environ["SHARD_INDEX"])
-          start, count = shard * 2000, min(2000, 30731 - shard * 2000)
           source = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))
           existing_path = Path(f"data/shards/full-shard-{shard}.json")
           existing = (
@@ -248,11 +246,10 @@ jobs:
               for row in source["entries"]
           ]
           Path(f"data/shards/full-shard-{shard}.json").write_text(
-              json.dumps({**source, "entries": rows}, ensure_ascii=False, indent=2) + "\\n",
+              json.dumps({**source, "entries": rows}, ensure_ascii=False, indent=2) + "\n",
               encoding="utf-8",
           )
           PY
-          fi
       - name: Extract shard-only checkpoint
         if: always()
         run: |
