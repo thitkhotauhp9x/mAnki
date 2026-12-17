@@ -75,6 +75,7 @@ jobs:
           python - <<'PY'
           import json, os
           from pathlib import Path
+          from tools.manki_translation.manki_translation.quality import PRESERVED_FIELDS
           from tools.manki_translation.manki_translation.worker import worker_bounds
           rows = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))["entries"]
           assert len(rows) == 30731, f"Expected 30,731 rows, got {len(rows)}"
@@ -123,7 +124,7 @@ jobs:
           assert [str(r["source_row_id"]) for r in output["entries"]] == [str(r["source_row_id"]) for r in rows]
           for index, original in enumerate(rows):
               translated = output["entries"][index]
-              for field in ("word", "part_of_speech", "topic", "category", "cefr_level"):
+              for field in PRESERVED_FIELDS:
                   assert translated.get(field) == original.get(field), f"Source field changed: {field} at row {index}"
           print(f"PASS worker {os.environ['WORKER_INDEX']}: exactly {len(expected_ids)} assigned entries; no out-of-shard translations")
           PY
