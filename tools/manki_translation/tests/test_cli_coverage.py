@@ -133,3 +133,58 @@ def test_parser_requires_translate_command_and_input_json():
         parser.parse_args([])
     with pytest.raises(SystemExit):
         parser.parse_args(["translate"])
+
+
+
+def test_cli_worker_index_computes_two_entry_shard(tmp_path, monkeypatch):
+    source = tmp_path / "source.json"
+    source.write_text(json.dumps({
+        "entries": [{"word": str(index)} for index in range(5)]
+    }), encoding="utf-8")
+    captured = {}
+
+    class FakeLocal:
+        def __init__(self, *, model=None):
+            captured["model"] = model
+
+    def translate(source_path, output_path, translator, **options):
+        captured.update(options)
+        return {"ok": True}
+
+    monkeypatch.setattr(cli, "LocalQwenTranslator", FakeLocal)
+    monkeypatch.setattr(cli, "load_dotenv", lambda: None)
+    monkeypatch.setattr(cli, "translate_vocabulary", translate)
+    _args(monkeypatch, "--input-json", source, "--backend", "local", "--worker-index", "1")
+    cli.main()
+
+    assert captured["start_index"] == 2
+    assert captured["limit"] == 2
+
+
+def test_cli_module_entry_point_invokes_main(tmp_path, monkeypatch, capsys):
+    import runpy
+    import sys
+    import dotenv
+    import manki_translation.local_translator as local_module
+    import manki_translation.translator as translator_module
+
+    source = tmp_path / "source.json"
+    source.write_text(json.dumps({"entries": []}), encoding="utf-8")
+
+    class FakeLocal:
+        def __init__(self, *, model=None):
+            self.model = model
+
+    monkeypatch.setattr(local_module, "LocalQwenTranslator", FakeLocal)
+    monkeypatch.setattr(translator_module, "translate_vocabulary", lambda *a, **k: {
+        "entry_point": True,
+    })
+    monkeypatch.setattr(dotenv, "load_dotenv", lambda: None)
+    monkeypatch.setattr(sys, "argv", [
+        "manki-translation", "translate", "--input-json", str(source),
+        "--backend", "local",
+    ])
+
+    runpy.run_module("manki_translation.cli", run_name="__main__")
+
+    assert json.loads(capsys.readouterr().out)["entry_point"] is True
