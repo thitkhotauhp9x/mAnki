@@ -15,6 +15,10 @@ on:
         description: "Previous workflow run ID (required for collect)"
         type: string
         required: false
+      checkpoint_run_id:
+        description: "Previous successful collection run ID (for the next 500-word batch)"
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -64,7 +68,13 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           run-id: ${{ env.SOURCE_RUN_ID }}
-      - name: Restore previous Batch manifest and journal
+      - name: Validate previous run IDs
+        if: inputs.action == 'collect' || inputs.checkpoint_run_id != ''
+        run: |
+          if [ "${{ inputs.action }}" = "collect" ]; then
+            test -n "${{ inputs.manifest_run_id }}" || { echo "::error::manifest_run_id is required for collect"; exit 1; }
+          fi
+      - name: Restore previous Batch manifest and checkpoint
         if: inputs.action == 'collect'
         uses: actions/download-artifact@v7
         with:
@@ -73,12 +83,25 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           run-id: ${{ inputs.manifest_run_id }}
+      - name: Restore latest cumulative checkpoint for a new Batch
+        if: inputs.action == 'submit' && inputs.checkpoint_run_id != ''
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ env.ARTIFACT_NAME }}-${{ inputs.checkpoint_run_id }}
+          path: artifacts/previous
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.checkpoint_run_id }}
+      - name: Install latest checkpoint before selecting next 500
+        if: inputs.action == 'submit' && inputs.checkpoint_run_id != ''
+        run: |
+          test -s artifacts/previous/data/checkpoints/translation-state.json
+          cp artifacts/previous/data/checkpoints/translation-state.json "$CHECKPOINT_PATH"
       - name: Verify inputs
         run: |
           test -s data/source/vocabulary.json
           test -s "$CHECKPOINT_PATH"
           if [ "${{ inputs.action }}" = "collect" ]; then
-            test -n "${{ inputs.manifest_run_id }}" || { echo "::error::manifest_run_id is required for collect"; exit 1; }
             test -s artifacts/m2/m2-manifest.json
           fi
       - name: Submit exactly 500 records
