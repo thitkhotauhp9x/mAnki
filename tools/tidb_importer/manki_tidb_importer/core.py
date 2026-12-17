@@ -139,9 +139,16 @@ def validate_corpus(
                     f"Run {run_id}: translated row has empty meaning_vi: {source_id}"
                 )
             source_hash_value = row.get("translation_source_hash")
-            if not isinstance(source_hash_value, str) or len(source_hash_value) != 64:
+            source_context = {
+                key: (str(source.get(key)).strip() or None) if source.get(key) is not None else None
+                for key in ("word", "part_of_speech", "topic", "category", "cefr_level")
+            }
+            expected_source_hash = sha256_bytes(json.dumps(
+                source_context, ensure_ascii=False, sort_keys=True
+            ).encode("utf-8"))
+            if source_hash_value != expected_source_hash:
                 raise ImportValidationError(
-                    f"Run {run_id}: missing/invalid translation_source_hash for {source_id}"
+                    f"Run {run_id}: stale or invalid translation_source_hash for {source_id}"
                 )
             valid_rows[source_id] = row
             all_versions.setdefault(source_id, []).append(
