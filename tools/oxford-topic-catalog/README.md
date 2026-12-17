@@ -34,7 +34,7 @@ Optional URL checks:
 python tools/oxford-topic-catalog/build_catalog.py --check-links
 ```
 
-## Outputs
+## Enrich vocabulary with Oxford dictionary definitions\n\nThe word-list extraction captures headwords and metadata, not dictionary senses. Enrich the extracted JSON before translation; this creates a separate output and never overwrites the source file. Definitions and examples are fetched from each distinct `word_url`, with a resumable JSONL cache and a polite delay.\n\n```zsh\npython -m pip install -r tools/oxford-topic-catalog/requirements.txt\npython tools/oxford-topic-catalog/enrich_definitions.py \\\n  --input data/oxford-vocabulary/vocabulary.json \\\n  --output data/oxford-vocabulary/vocabulary.with-definitions.json \\\n  --cache data/oxford-vocabulary/definition-cache.jsonl\n```\n\nUse `--limit 2` for a small parser smoke test. Review the enrichment summary and ensure `missing_definition_rows` is zero before starting translation. The enrichment is a separate, networked acquisition step; the local translation worker consumes the stored fields offline.\n\n## Outputs
 
 - `data/oxford-topics/oxford_topic_wordlists.json`
 - `data/oxford-topics/oxford_topic_wordlists.csv` (UTF-8-SIG)

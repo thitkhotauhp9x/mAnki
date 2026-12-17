@@ -10,7 +10,7 @@ SOURCE_FIELDS = (
     "word", "topic", "category", "word_list", "sublist_id",
     "word_list_url", "word_url", "cefr_level",
 )
-PRESERVED_FIELDS = SOURCE_FIELDS + ("part_of_speech", "part_of_speech_status")
+PRESERVED_FIELDS = SOURCE_FIELDS + ("part_of_speech", "part_of_speech_status", "definition_en", "example_sentence_en")
 
 
 def _get_entries(payload: dict[str, Any], label: str) -> list[dict[str, Any]]:

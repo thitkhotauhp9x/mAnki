@@ -72,14 +72,15 @@ class LocalQwenTranslator:
         system = (
             "Bạn là chuyên gia từ vựng tiếng Anh và biên dịch Anh-Việt. "
             "Chọn nghĩa tiếng Việt phù hợp nhất cho từ/cụm từ dựa trên POS, topic, "
-            "category và CEFR. Không dịch các nhãn metadata. Không tự bịa ngữ cảnh. "
-            "Nếu thiếu ngữ cảnh hoặc từ đa nghĩa chưa thể xác định đáng tin cậy, "
+            "category, CEFR và định nghĩa tiếng Anh gốc. Ưu tiên definition_en để xác định đúng nghĩa. "
+            "Dùng example_sentence_en để phân biệt nghĩa khi có. Không dịch nhãn metadata. "
+            "Nếu không có định nghĩa gốc hoặc ngữ cảnh không đủ để xác định nghĩa đáng tin cậy, "
             "đặt needs_review=true. Chỉ trả về JSON hợp lệ với đúng ba khóa: "
             "meaning_vi (string), needs_review (boolean), review_reason (string hoặc null)."
         )
         user = (
             "Hãy xác định nghĩa tiếng Việt của mục từ sau. "
-            "Ưu tiên một nghĩa ngắn gọn, đúng từ loại và lĩnh vực.\n"
+            "Ưu tiên một nghĩa ngắn gọn, đúng từ loại và lĩnh vực. " \n            "Nếu definition_en bị thiếu, đặt needs_review=true thay vì đoán.\n"
             + json.dumps(context, ensure_ascii=False)
         )
         messages = [
@@ -110,6 +111,9 @@ class LocalQwenTranslator:
         reason = parsed.get("review_reason")
         if reason is not None and not isinstance(reason, str):
             raise ValueError("Local model review_reason must be a string or null")
+        if not context["definition_en"]:
+            needs_review = True
+            reason = reason or "Missing source dictionary definition; translation requires review"
 
         return {
             "meaning_vi": meaning.strip(),

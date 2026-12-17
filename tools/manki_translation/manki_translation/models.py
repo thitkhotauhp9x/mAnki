@@ -26,6 +26,8 @@ def translation_context(record: dict[str, Any]) -> dict[str, str | None]:
 
     return {
         "word": clean(record.get("word")),
+        "definition_en": clean(record.get("definition_en")),
+        "example_sentence_en": clean(record.get("example_sentence_en")),
         "part_of_speech": clean(record.get("part_of_speech")),
         "topic": clean(record.get("topic")),
         "category": clean(record.get("category")),
