@@ -192,7 +192,7 @@ def collect_batch(
     client: Any | None = None,
 ) -> dict[str, Any]:
     """Collect a previously submitted Batch and persist each valid row immediately."""
-    # pylint: disable=too-many-locals,too-many-statements
+    # pylint: disable=too-many-locals,too-many-statements,too-many-branches
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not api_key and client is None:
         raise ValueError("OPENAI_API_KEY is required")
