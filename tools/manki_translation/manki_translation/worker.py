@@ -66,7 +66,6 @@ def _read_worker_shard(
     worker_size: int,
 ) -> tuple[list[dict], list[str]]:
     start, end = worker_bounds(len(source_rows), worker_index, worker_size)
-    expected = set(source_ids[start:end])
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(payload, dict):
         raise ValueError(f"Worker {worker_index} output must be an object")
