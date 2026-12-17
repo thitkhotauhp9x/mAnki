@@ -623,7 +623,7 @@ def _main_batch_command() -> None:
         command.add_argument("--manifest", type=Path, required=True)
     submit.add_argument("--input-jsonl", type=Path, required=True)
     collect.add_argument("--journal", type=Path, required=True)
-    args = parser.parse_args(sys.argv[2:])
+    args = parser.parse_args(sys.argv[1:])
     if args.command == "submit":
         result = submit_batch(args.source, args.checkpoint, args.manifest, args.input_jsonl)
     else:
