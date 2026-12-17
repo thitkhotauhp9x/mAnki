@@ -237,9 +237,18 @@ jobs:
           shard = int(os.environ["SHARD_INDEX"])
           start, count = shard * 2000, min(2000, 30731 - shard * 2000)
           source = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))
-          rows = source["entries"][start:start + count]
+          existing_path = Path(f"data/shards/full-shard-{shard}.json")
+          existing = (
+              json.loads(existing_path.read_text(encoding="utf-8"))["entries"]
+              if existing_path.is_file() else []
+          )
+          existing_by_id = {str(row["source_row_id"]): row for row in existing}
+          rows = [
+              {**row, **existing_by_id.get(str(row["source_row_id"]), {})}
+              for row in source["entries"]
+          ]
           Path(f"data/shards/full-shard-{shard}.json").write_text(
-              json.dumps({"entries": rows}, ensure_ascii=False, indent=2) + "\n",
+              json.dumps({**source, "entries": rows}, ensure_ascii=False, indent=2) + "\\n",
               encoding="utf-8",
           )
           PY
