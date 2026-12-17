@@ -29,6 +29,86 @@ jobs:
       - name: Install package and tests
         working-directory: tools/manki_translation
         run: python -m pip install -e ".[test]"
-      - name: Run unit tests
+      - name: Run unit tests with coverage
         working-directory: tools/manki_translation
-        run: python -m pytest
+        run: |
+          mkdir -p coverage
+          python -m pytest \
+            --cov=manki_translation \
+            --cov-branch \
+            --cov-report=term-missing:skip-covered \
+            --cov-report=html:coverage/html \
+            --cov-report=xml:coverage/coverage.xml \
+            --cov-report=json:coverage/coverage.json
+
+      - name: Add coverage summary
+        if: always()
+        working-directory: tools/manki_translation
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          report_path = Path("coverage/coverage.json")
+          summary_lines = ["## Test coverage (Pytest)", ""]
+
+          if report_path.is_file():
+              totals = json.loads(
+                  report_path.read_text(encoding="utf-8")
+              ).get("totals", {})
+              covered_lines = totals.get("covered_lines", 0)
+              total_lines = totals.get("num_statements", 0)
+              missing_lines = totals.get("missing_lines", 0)
+              line_percent = (
+                  covered_lines / total_lines * 100 if total_lines else 0
+              )
+              covered_branches = totals.get("covered_branches", 0)
+              total_branches = totals.get("num_branches", 0)
+              missing_branches = totals.get("missing_branches", 0)
+              branch_percent = (
+                  covered_branches / total_branches * 100
+                  if total_branches else None
+              )
+
+              summary_lines.extend([
+                  "| Metric | Covered / Total | Missing | Coverage |",
+                  "|---|---:|---:|---:|",
+                  "| Lines | {} / {} | {} | {:.1f}% |".format(
+                      covered_lines, total_lines, missing_lines, line_percent
+                  ),
+              ])
+              if branch_percent is not None:
+                  summary_lines.append(
+                      "| Branches | {} / {} | {} | {:.1f}% |".format(
+                          covered_branches,
+                          total_branches,
+                          missing_branches,
+                          branch_percent,
+                      )
+                  )
+          else:
+              summary_lines.append(
+                  "Coverage report was not generated. Check the pytest step logs."
+              )
+
+          summary_lines.extend([
+              "",
+              "Download the \`manki-translation-coverage\` artifact and open "
+              "\`html/index.html\` for file-by-file and line-by-line details.",
+              "",
+          ])
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open(
+              "a", encoding="utf-8"
+          ) as summary_file:
+              summary_file.write("\n".join(summary_lines))
+          PY
+
+      - name: Upload HTML coverage report
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: manki-translation-coverage
+          path: tools/manki_translation/coverage/
+          if-no-files-found: warn
+          retention-days: 14
