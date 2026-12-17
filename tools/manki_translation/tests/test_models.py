@@ -4,13 +4,24 @@ import pytest
 from manki_translation.models import TranslationOutput, translation_context
 
 
-def test_translation_context_uses_existing_lexical_metadata():
+def test_translation_context_includes_source_dictionary_definition():
     assert translation_context({
-        "word": "bank", "definition_en": "the land along the side of a river",\n        "example_sentence_en": "They walked along the bank.",\n        "part_of_speech": "noun", "topic": "Money",
-        "category": "Finance", "cefr_level": "B1", "word_url": "ignored",
+        "word": "bank",
+        "definition_en": "the land along the side of a river",
+        "example_sentence_en": "They walked along the bank.",
+        "part_of_speech": "noun",
+        "topic": "Geography",
+        "category": "Rivers",
+        "cefr_level": "B1",
+        "word_url": "ignored",
     }) == {
-        "word": "bank", "part_of_speech": "noun", "topic": "Money",
-        "category": "Finance", "cefr_level": "B1",
+        "word": "bank",
+        "definition_en": "the land along the side of a river",
+        "example_sentence_en": "They walked along the bank.",
+        "part_of_speech": "noun",
+        "topic": "Geography",
+        "category": "Rivers",
+        "cefr_level": "B1",
     }
 
 
