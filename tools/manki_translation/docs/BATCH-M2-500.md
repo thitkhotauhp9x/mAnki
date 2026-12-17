@@ -30,3 +30,53 @@ retry; successful rows are not translated again.
 - Source fields and context hashes are checked before persistence.
 - The original checkpoint is updated only during explicit collection.
 - Never commit API credentials or run a real paid Batch as part of unit tests.
+
+## Run Batch locally with Docker
+
+The Batch container writes only to mounted host directories. Results do not
+remain trapped in the container and are not lost when it is removed.
+
+From the repository root:
+
+```bash
+cp tools/manki_translation/.env.example tools/manki_translation/.env
+# Edit tools/manki_translation/.env and set OPENAI_API_KEY and AI_MODEL.
+
+mkdir -p data/source data/checkpoints artifacts/m2
+# Place the immutable source artifact at data/source/vocabulary.json.
+# Ensure data/checkpoints/translation-state.json is the intended checkpoint.
+
+docker compose -f tools/manki_translation/compose.batch.yaml build
+```
+
+Submit one 500-record Batch:
+
+```bash
+docker compose -f tools/manki_translation/compose.batch.yaml run --rm batch submit \
+  --source /data/source/vocabulary.json \
+  --checkpoint /data/checkpoints/translation-state.json \
+  --manifest /data/artifacts/m2/m2-manifest.json \
+  --input-jsonl /data/artifacts/m2/m2-input.jsonl
+```
+
+After the Batch completes, collect its results:
+
+```bash
+docker compose -f tools/manki_translation/compose.batch.yaml run --rm batch collect \
+  --source /data/source/vocabulary.json \
+  --checkpoint /data/checkpoints/translation-state.json \
+  --manifest /data/artifacts/m2/m2-manifest.json \
+  --journal /data/artifacts/m2/m2-journal.jsonl
+```
+
+Host-side output locations:
+
+- `data/checkpoints/translation-state.json`: cumulative translation checkpoint.
+- `artifacts/m2/m2-manifest.json`: Batch ID and collection progress.
+- `artifacts/m2/m2-input.jsonl`: submitted requests.
+- `artifacts/m2/m2-journal.jsonl`: durable per-row collection journal.
+- `artifacts/m2/m2-errors.jsonl`: API-reported row errors, when present.
+
+The `data/source` mount is read-only. Do not remove or replace the checkpoint,
+manifest, or journal when resuming an existing Batch. Keep the real `.env`
+outside version control.
