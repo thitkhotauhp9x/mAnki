@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
 
+from .quality import PRESERVED_FIELDS
+
 
 def worker_bounds(total_entries: int, worker_index: int, worker_size: int = 2) -> tuple[int, int]:
     """Return [start, end) for a zero-based worker; reject invalid/empty shards."""
@@ -24,17 +26,24 @@ def worker_bounds(total_entries: int, worker_index: int, worker_size: int = 2) -
 
 def _load_worker_source(path: Path) -> tuple[dict, list[dict], list[str]]:
     source = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(source, dict):
+        raise ValueError("Source JSON must contain an object")
     rows = source.get("entries")
     if not isinstance(rows, list):
         raise ValueError("Source JSON must contain an entries array")
-    ids = [str(row.get("source_row_id", "")) for row in rows]
-    if not all(ids) or len(ids) != len(set(ids)):
+    if any(not isinstance(row, dict) for row in rows):
+        raise ValueError("Source entries must contain objects only")
+    ids = [
+        str(row["source_row_id"]) if row.get("source_row_id") is not None else ""
+        for row in rows
+    ]
+    if any(not row_id.strip() for row_id in ids) or len(ids) != len(set(ids)):
         raise ValueError("Source contains missing or duplicate source_row_id")
     return source, rows, ids
 
 
 def _validate_worker_row(worker_index: int, row_id: str, row: dict, original: dict) -> None:
-    for field in ("word", "part_of_speech", "topic", "category", "cefr_level"):
+    for field in PRESERVED_FIELDS:
         if row.get(field) != original.get(field):
             raise ValueError(f"Worker {worker_index} changed source field {field} for {row_id}")
 
@@ -59,14 +68,35 @@ def _read_worker_shard(
     start, end = worker_bounds(len(source_rows), worker_index, worker_size)
     expected = set(source_ids[start:end])
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError(f"Worker {worker_index} output must be an object")
     rows = payload.get("entries")
     if not isinstance(rows, list):
         raise ValueError(f"Worker {worker_index} output has no entries array")
-    local_rows = [row for row in rows if row.get("translation_provider") == "local"]
-    actual = [str(row.get("source_row_id", "")) for row in local_rows]
-    if set(actual) != expected or len(actual) != len(expected):
+    if any(not isinstance(row, dict) for row in rows):
+        raise ValueError(f"Worker {worker_index} entries must contain objects only")
+
+    worker_ids = [
+        str(row["source_row_id"]) if row.get("source_row_id") is not None else ""
+        for row in rows
+    ]
+    if worker_ids != source_ids:
         raise ValueError(
-            f"Worker {worker_index} shard mismatch: expected {sorted(expected)}, got {actual}"
+            f"Worker {worker_index} source entry order or identity mismatch"
+        )
+    for row, original in zip(rows, source_rows, strict=True):
+        row_id = str(original["source_row_id"])
+        _validate_worker_row(worker_index, row_id, row, original)
+
+    local_rows = [row for row in rows if row.get("translation_provider") == "local"]
+    actual = [
+        str(row["source_row_id"]) if row.get("source_row_id") is not None else ""
+        for row in local_rows
+    ]
+    expected_ids = source_ids[start:end]
+    if actual != expected_ids:
+        raise ValueError(
+            f"Worker {worker_index} shard mismatch: expected {expected_ids}, got {actual}"
         )
     return local_rows, actual
 
