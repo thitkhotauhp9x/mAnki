@@ -112,8 +112,8 @@ jobs:
 
           summary_lines.extend([
               "",
-              "The detailed HTML report is in \`coverage/index.html\` inside "
-              "the \`manki-ci-results\` artifact.",
+              "The detailed HTML report is in coverage/index.html inside "
+              "the manki-ci-results artifact.",
               "",
           ])
           with Path(os.environ["GITHUB_STEP_SUMMARY"]).open(
