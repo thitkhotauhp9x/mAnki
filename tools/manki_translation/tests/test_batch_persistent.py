@@ -205,7 +205,9 @@ def _make_batch_files(tmp_path: Path, *, checkpoint_rows: list[dict] | None = No
     return source_rows, source_path, checkpoint_path
 
 
-def _fake_batch_client(*, status="validating", output_file_id=None, output=b""):
+def _fake_batch_client(
+    *, status="validating", output_file_id=None, output=b"", error_file_id=None
+):
     return SimpleNamespace(
         files=SimpleNamespace(
             create=lambda **_: SimpleNamespace(id="input-file"),
@@ -215,7 +217,7 @@ def _fake_batch_client(*, status="validating", output_file_id=None, output=b""):
             create=lambda **_: SimpleNamespace(id="batch-created", status=status),
             retrieve=lambda batch_id: SimpleNamespace(
                 id=batch_id, status=status, output_file_id=output_file_id,
-                error_file_id=None,
+                error_file_id=error_file_id,
             ),
         ),
     )
@@ -522,11 +524,15 @@ def test_collect_reports_row_level_request_errors(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "test")
     report = collect_batch(
         source_path, checkpoint_path, manifest_path, tmp_path / "journal.jsonl",
-        client=_fake_batch_client(status="completed", output_file_id="out", output=output),
+        client=_fake_batch_client(
+            status="completed", output_file_id="out", output=output,
+            error_file_id="errors",
+        ),
     )
     assert report["status"] == "partial"
     assert report["row_errors"] == 1
     assert report["missing"] == 499
+    assert (manifest_path.with_name("m2-errors.jsonl")).read_bytes() == output
 
 
 def test_batch_persistent_cli_dispatches_submit_and_collect(monkeypatch, capsys, tmp_path: Path):
@@ -613,4 +619,30 @@ def test_collect_rejects_source_corpus_with_wrong_count(tmp_path: Path, monkeypa
         collect_batch(
             source_path, checkpoint_path, manifest_path, tmp_path / "journal.jsonl",
             client=_fake_batch_client(),
+        )
+
+
+
+def test_submit_batch_persists_manifest_before_batch_create_failure(tmp_path: Path, monkeypatch):
+    from manki_translation.batch_persistent import submit_batch
+
+    _, source_path, checkpoint_path = _make_batch_files(tmp_path)
+    manifest_path = tmp_path / "manifest.json"
+    input_path = tmp_path / "input.jsonl"
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setenv("AI_MODEL", "test-model")
+    monkeypatch.delenv("AI_BASE_URL", raising=False)
+    fake = _fake_batch_client()
+    fake.batches.create = lambda **_: (_ for _ in ()).throw(RuntimeError("batch create failed"))
+    with pytest.raises(RuntimeError, match="batch create failed"):
+        submit_batch(
+            source_path, checkpoint_path, manifest_path, input_path, client=fake,
+        )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["input_file_id"] == "input-file"
+    assert manifest["batch_id"] is None
+    assert manifest["status"] == "uploaded"
+    with pytest.raises(FileExistsError, match="collect/resume"):
+        submit_batch(
+            source_path, checkpoint_path, manifest_path, input_path, client=fake,
         )

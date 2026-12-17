@@ -157,12 +157,6 @@ def submit_batch(
     api = client or OpenAI(api_key=api_key, max_retries=2, timeout=60)
     with input_path.open("rb") as stream:
         uploaded = api.files.create(file=stream, purpose="batch")
-    batch = api.batches.create(
-        input_file_id=uploaded.id,
-        endpoint="/v1/chat/completions",
-        completion_window="24h",
-        metadata={"project": "mAnki", "milestone": "M2", "records": "500"},
-    )
     manifest = {
         "schema_version": 1,
         "milestone": "M2",
@@ -173,12 +167,21 @@ def submit_batch(
         "source_row_ids": [str(row["source_row_id"]) for row in selected],
         "custom_ids": list(by_custom),
         "input_file_id": uploaded.id,
-        "batch_id": batch.id,
-        "status": batch.status,
+        "batch_id": None,
+        "status": "uploaded",
         "output_file_id": None,
         "error_file_id": None,
         "persisted_source_row_ids": [],
     }
+    _atomic_write(manifest_path, manifest)
+    batch = api.batches.create(
+        input_file_id=uploaded.id,
+        endpoint="/v1/chat/completions",
+        completion_window="24h",
+        metadata={"project": "mAnki", "milestone": "M2", "records": "500"},
+    )
+    manifest["batch_id"] = batch.id
+    manifest["status"] = batch.status
     _atomic_write(manifest_path, manifest)
     return manifest
 
@@ -240,6 +243,13 @@ def collect_batch(
     _atomic_write(manifest_path, manifest)
     if not batch.output_file_id:
         raise RuntimeError("Completed Batch has no output_file_id")
+    if batch.error_file_id:
+        error_content = api.files.content(batch.error_file_id).content
+        error_path = manifest_path.with_name("m2-errors.jsonl")
+        with error_path.open("wb") as error_stream:
+            error_stream.write(error_content)
+            error_stream.flush()
+            os.fsync(error_stream.fileno())
     content = api.files.content(batch.output_file_id).content.decode("utf-8")
     seen: set[str] = set()
     seen_source_ids: set[str] = set()
