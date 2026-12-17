@@ -29,6 +29,7 @@ def build_parser() -> argparse.ArgumentParser:
     translate.add_argument("--limit", type=int, default=0)
     translate.add_argument("--start-index", type=int, default=0)
     translate.add_argument("--worker-index", type=int)
+    translate.add_argument("--source-row-ids-file", type=Path)
     translate.add_argument("--retry-failed", action="store_true")
     translate.add_argument("--checkpoint-interval", type=int, default=100)
     return parser
