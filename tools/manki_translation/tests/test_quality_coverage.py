@@ -147,10 +147,9 @@ def test_audit_translation_reports_duplicate_extra_invalid_and_pending_rows():
             "bad-review", translation_reviewed="yes",
             translation_source_hash=None, meaning_vi=" ",
         ),
-        translated("usage-source", translation_usage={"prompt_tokens": -1}),
     ]
     report = quality.audit_vocabulary(
-        {"entries": [original, source("usage-source")]},
+        {"entries": [original]},
         {"entries": rows},
         review_sample_size=2,
     )
@@ -160,7 +159,6 @@ def test_audit_translation_reports_duplicate_extra_invalid_and_pending_rows():
     assert report["translation_pending_count"] == 1
     assert report["translation_failed_count"] == 1
     assert report["translated_source_field_mismatch_count"] == 1
-    assert report["invalid_translation_usage_count"] == 1
     assert report["translated_missing_meaning_count"] >= 1
     assert report["translated_missing_source_hash_count"] >= 1
 
@@ -204,3 +202,12 @@ def test_translation_audit_detects_every_preserved_field_mismatch():
             {"entries": [original]}, {"entries": [changed]}
         )
         assert report["translated_source_field_mismatch_count"] == 1
+
+
+
+def test_audit_records_invalid_usage_for_a_matched_translation():
+    issues = quality._new_translation_issues()
+    original = source("usage")
+    row = translated("usage", translation_usage={"prompt_tokens": -1})
+    quality._record_translation_issues("usage", row, original, issues)
+    assert issues["invalid_usage"] == ["usage"]
