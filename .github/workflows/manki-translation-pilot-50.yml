@@ -1,6 +1,7 @@
 name: mAnki Translation Pilot (50 records)
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - ops/translation-pilot-50-2026-12-17
