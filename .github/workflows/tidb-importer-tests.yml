@@ -1,0 +1,39 @@
+name: TiDB Importer Tests
+
+on:
+  push:
+    branches:
+      - 'feat/tidb-corpus-importer'
+    paths:
+      - 'tools/tidb_importer/**'
+      - '.github/workflows/tidb-importer-tests.yml'
+  pull_request:
+    paths:
+      - 'tools/tidb_importer/**'
+      - 'database/tidb/**'
+      - '.github/workflows/tidb-importer-tests.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tidb-importer-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/tidb_importer/pyproject.toml
+      - name: Install importer and test dependencies
+        working-directory: tools/tidb_importer
+        run: python -m pip install -e ".[test]"
+      - name: Run unit tests
+        working-directory: tools/tidb_importer
+        run: python -m pytest -q
