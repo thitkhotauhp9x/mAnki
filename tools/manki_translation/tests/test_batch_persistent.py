@@ -547,3 +547,67 @@ def test_batch_persistent_cli_dispatches_submit_and_collect(monkeypatch, capsys,
     ])
     batch_module.main()
     assert json.loads(capsys.readouterr().out)["action"] == "collect"
+
+
+
+def test_replay_journal_rejects_result_context_hash_mismatch(tmp_path: Path):
+    from manki_translation.batch_persistent import _replay_journal
+    from manki_translation.translator import _context_hash
+
+    source = _row("source")
+    result = {
+        **source, "meaning_vi": "nghĩa",
+        "translation_source_hash": "incorrect-result-hash",
+    }
+    journal = tmp_path / "journal.jsonl"
+    _append_journal(journal, {
+        "source_row_id": "source", "source_hash": _context_hash(source), "result": result,
+    })
+    with pytest.raises(ValueError, match="context hash"):
+        _replay_journal(
+            tmp_path / "checkpoint.json", journal,
+            {"entries": [], "translated_record_count": 0}, {"source": source},
+        )
+
+
+def test_replay_journal_replaces_existing_blank_meaning(tmp_path: Path):
+    from manki_translation.batch_persistent import _replay_journal
+    from manki_translation.translator import _context_hash
+
+    source = _row("source")
+    result = {
+        **source, "meaning_vi": "đã khôi phục",
+        "translation_source_hash": _context_hash(source),
+    }
+    journal = tmp_path / "journal.jsonl"
+    _append_journal(journal, {
+        "source_row_id": "source", "source_hash": _context_hash(source), "result": result,
+    })
+    checkpoint = {
+        "entries": [{**source, "meaning_vi": " "}],
+        "translated_record_count": 1,
+    }
+    assert _replay_journal(
+        tmp_path / "checkpoint.json", journal, checkpoint, {"source": source}
+    ) == 1
+    assert checkpoint["entries"][0]["meaning_vi"] == "đã khôi phục"
+
+
+def test_collect_rejects_source_corpus_with_wrong_count(tmp_path: Path, monkeypatch):
+    from manki_translation.batch_persistent import collect_batch
+
+    source_path = tmp_path / "source.json"
+    checkpoint_path = tmp_path / "checkpoint.json"
+    manifest_path = tmp_path / "manifest.json"
+    source_path.write_text(json.dumps({"entries": [_row("one")]}), encoding="utf-8")
+    checkpoint_path.write_text(json.dumps({"entries": [], "translated_record_count": 0}), encoding="utf-8")
+    manifest_path.write_text(json.dumps({
+        "milestone": "M2", "source_row_ids": [f"r{i}" for i in range(500)],
+        "persisted_source_row_ids": [], "batch_id": "batch",
+    }), encoding="utf-8")
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    with pytest.raises(ValueError, match="30,731 unique"):
+        collect_batch(
+            source_path, checkpoint_path, manifest_path, tmp_path / "journal.jsonl",
+            client=_fake_batch_client(),
+        )
