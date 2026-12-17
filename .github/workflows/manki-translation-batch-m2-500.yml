@@ -111,7 +111,7 @@ jobs:
           mkdir -p ../../artifacts/m2
           python -m manki_translation.batch_persistent submit \
             --source ../../data/source/vocabulary.json \
-            --checkpoint ../../$CHECKPOINT_PATH \
+            --checkpoint "../../$CHECKPOINT_PATH" \
             --manifest ../../artifacts/m2/m2-manifest.json \
             --input-jsonl ../../artifacts/m2/m2-input.jsonl
       - name: Collect existing Batch and persist each valid result
