@@ -148,6 +148,23 @@ def test_merge_worker_outputs_rejects_changes_to_every_preserved_field(tmp_path,
         merge_worker_outputs(source_path, [worker_path], tmp_path / "merged.json")
 
 
+def test_merge_worker_outputs_rejects_metadata_changes_in_untranslated_rows(tmp_path):
+    from manki_translation.worker import merge_worker_outputs
+
+    source_rows = [_complete_source_row(str(i)) for i in range(4)]
+    source_path = tmp_path / "source.json"
+    source_path.write_text(json.dumps({"entries": source_rows}), encoding="utf-8")
+    worker_path = tmp_path / "worker0.json"
+    _write_worker_file(worker_path, source_rows, {"0", "1"})
+
+    payload = json.loads(worker_path.read_text(encoding="utf-8"))
+    payload["entries"][3]["category"] = "Tampered"
+    worker_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="changed source field category"):
+        merge_worker_outputs(source_path, [worker_path], tmp_path / "merged.json")
+
+
 def test_merge_worker_outputs_rejects_reordered_source_rows(tmp_path):
     from manki_translation.worker import merge_worker_outputs
 
