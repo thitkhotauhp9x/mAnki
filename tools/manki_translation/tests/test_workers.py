@@ -254,7 +254,7 @@ def test_merge_worker_rows_rejects_overlapping_claims():
         )
 
 
-def test_merge_worker_outputs_requires_expected_number_of_translations(tmp_path):
+def test_merge_worker_outputs_requires_expected_number_of_translations(tmp_path, monkeypatch):
     from manki_translation.worker import merge_worker_outputs
 
     source_rows = [_complete_source_row("0"), _complete_source_row("1")]
@@ -262,13 +262,9 @@ def test_merge_worker_outputs_requires_expected_number_of_translations(tmp_path)
     source_path.write_text(json.dumps({"entries": source_rows}), encoding="utf-8")
     import manki_translation.worker as module
 
-    monkeypatch = pytest.MonkeyPatch()
     monkeypatch.setattr(module, "_apply_worker", lambda *_args: None)
-    try:
-        with pytest.raises(ValueError, match="Expected 2 translated records, got 0"):
-            merge_worker_outputs(source_path, ["unused.json"], tmp_path / "merged.json")
-    finally:
-        monkeypatch.undo()
+    with pytest.raises(ValueError, match="Expected 2 translated records, got 0"):
+        merge_worker_outputs(source_path, ["unused.json"], tmp_path / "merged.json")
 
 
 def test_merge_worker_outputs_with_no_workers_preserves_source(tmp_path):
