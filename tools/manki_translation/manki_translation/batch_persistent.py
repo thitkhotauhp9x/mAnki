@@ -241,8 +241,6 @@ def collect_batch(
     manifest["output_file_id"] = batch.output_file_id
     manifest["error_file_id"] = batch.error_file_id
     _atomic_write(manifest_path, manifest)
-    if not batch.output_file_id:
-        raise RuntimeError("Completed Batch has no output_file_id")
     if batch.error_file_id:
         error_content = api.files.content(batch.error_file_id).content
         error_path = manifest_path.with_name("m2-errors.jsonl")
@@ -250,6 +248,8 @@ def collect_batch(
             error_stream.write(error_content)
             error_stream.flush()
             os.fsync(error_stream.fileno())
+    if not batch.output_file_id:
+        raise RuntimeError("Completed Batch has no output_file_id")
     content = api.files.content(batch.output_file_id).content.decode("utf-8")
     seen: set[str] = set()
     seen_source_ids: set[str] = set()

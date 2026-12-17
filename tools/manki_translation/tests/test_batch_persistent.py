@@ -646,3 +646,25 @@ def test_submit_batch_persists_manifest_before_batch_create_failure(tmp_path: Pa
         submit_batch(
             source_path, checkpoint_path, manifest_path, input_path, client=fake,
         )
+
+
+
+def test_collect_saves_error_file_even_without_output_file(tmp_path: Path, monkeypatch):
+    from manki_translation.batch_persistent import collect_batch
+
+    _, source_path, checkpoint_path = _make_batch_files(tmp_path)
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps({
+        "milestone": "M2", "model": "test-model",
+        "source_row_ids": [f"r{i}" for i in range(500)],
+        "persisted_source_row_ids": [], "batch_id": "batch",
+    }), encoding="utf-8")
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    with pytest.raises(RuntimeError, match="no output_file_id"):
+        collect_batch(
+            source_path, checkpoint_path, manifest_path, tmp_path / "journal.jsonl",
+            client=_fake_batch_client(
+                status="completed", error_file_id="errors", output=b"request failed",
+            ),
+        )
+    assert (manifest_path.with_name("m2-errors.jsonl")).read_bytes() == b"request failed"
