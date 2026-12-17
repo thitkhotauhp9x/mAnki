@@ -176,15 +176,15 @@ jobs:
                   if row_id in artifact_ids:
                       raise SystemExit(f"Duplicate source_row_id in {artifact_path}: {row_id}")
                   artifact_ids.add(row_id)
+                  source_row = source_by_id[row_id]
+                  for field in PRESERVED_FIELDS:
+                      if row.get(field) != source_row.get(field):
+                          raise SystemExit(f"Source field mismatch for {row_id}: {field}")
                   status = row.get("translation_status")
                   if status is None:
                       continue
                   if status not in {"translated_unreviewed", "needs_review", "translation_failed"}:
                       raise SystemExit(f"Invalid translation status for {row_id}: {status!r}")
-                  source_row = source_by_id[row_id]
-                  for field in PRESERVED_FIELDS:
-                      if row.get(field) != source_row.get(field):
-                          raise SystemExit(f"Source field mismatch for {row_id}: {field}")
                   if row.get("translation_source_hash") != context_hash(source_row):
                       raise SystemExit(f"Stale or missing translation source hash for {row_id}")
                   if status in {"translated_unreviewed", "needs_review"}:
