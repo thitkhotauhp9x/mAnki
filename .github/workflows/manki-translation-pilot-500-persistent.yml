@@ -1,0 +1,254 @@
+name: mAnki Translation Pilot (500 records, 4 workers, persistent)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - ops/translation-pilot-500-persistent-2026-12-17
+    paths-ignore:
+      - "data/checkpoints/**"
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: manki-translation-pilot-500-persistent
+  cancel-in-progress: false
+
+env:
+  SOURCE_RUN_ID: "49643429616"
+  SEED_RUN_ID: "49968414008"
+  CHECKPOINT_PATH: data/checkpoints/translation-state.json
+
+jobs:
+  translate:
+    name: Translate shard ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [0, 1, 2, 3]
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      AI_MODEL: ${{ secrets.AI_MODEL }}
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/manki_translation/pyproject.toml
+      - name: Validate API configuration
+        run: |
+          test -n "$OPENAI_API_KEY" || { echo "::error::OPENAI_API_KEY is missing"; exit 1; }
+          test -n "$AI_MODEL" || { echo "::error::AI_MODEL is missing"; exit 1; }
+      - name: Download immutable source corpus
+        uses: actions/download-artifact@v7
+        with:
+          name: oxford-vocabulary-full
+          path: data/source
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ env.SOURCE_RUN_ID }}
+      - name: Download initial 50-record seed
+        uses: actions/download-artifact@v7
+        with:
+          name: manki-translation-pilot-50
+          path: data/seed
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ env.SEED_RUN_ID }}
+      - name: Prepare resumable worker state
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          source = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))
+          rows = source["entries"]
+          assert len(rows) == 30731
+          ids = [str(row["source_row_id"]) for row in rows]
+          assert len(ids) == len(set(ids))
+          checkpoint_path = Path(os.environ["CHECKPOINT_PATH"])
+          if checkpoint_path.is_file():
+              prior_rows = json.loads(checkpoint_path.read_text(encoding="utf-8")).get("entries", [])
+              origin = "branch checkpoint"
+          else:
+              prior_rows = json.loads(Path("data/seed/pilot-50.json").read_text(encoding="utf-8"))["entries"]
+              origin = "verified 50-record seed artifact"
+          prior = {str(row["source_row_id"]): row for row in prior_rows}
+          assert len(prior) == len(prior_rows), "Checkpoint contains duplicate IDs"
+          merged = [{**row, **prior.get(str(row["source_row_id"]), {})} for row in rows]
+          Path("data/work").mkdir(parents=True, exist_ok=True)
+          Path("data/work/resume-input.json").write_text(
+              json.dumps({**source, "entries": merged}, ensure_ascii=False), encoding="utf-8")
+          print(f"Loaded {len(prior)} persistent translations from {origin}")
+          PY
+      - name: Install translation package
+        working-directory: tools/manki_translation
+        run: python -m pip install -e .
+      - name: Translate assigned 125-record shard (resume existing results)
+        run: |
+          set -euo pipefail
+          start=$((SHARD * 125))
+          manki-translation translate             --input-json data/work/resume-input.json             --output-json data/work/worker-output.json             --start-index "$start" --limit 125             --retry-failed --checkpoint-interval 10             | tee "data/work/report-${SHARD}.json"
+      - name: Extract and validate worker shard
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          shard = int(os.environ["SHARD"])
+          start = shard * 125
+          source = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))["entries"]
+          output = json.loads(Path("data/work/worker-output.json").read_text(encoding="utf-8"))["entries"]
+          report = json.loads(Path(f"data/work/report-{shard}.json").read_text(encoding="utf-8"))
+          expected, actual = source[start:start + 125], output[start:start + 125]
+          assert len(actual) == 125
+          assert [str(r["source_row_id"]) for r in actual] == [str(r["source_row_id"]) for r in expected]
+          assert report["selected_entries"] == 125
+          assert report["translated_this_run"] + report["skipped_existing"] + report["failed_this_run"] == 125
+          assert all(r.get("translation_status") in {"translated_unreviewed", "needs_review", "translation_failed"} for r in actual)
+          for src, dst in zip(expected, actual):
+              for field in ("word", "topic", "category", "part_of_speech", "cefr_level"):
+                  assert src.get(field) == dst.get(field), f"{field} changed for {src['source_row_id']}"
+          Path(f"data/work/shard-{shard}.json").write_text(
+              json.dumps({"shard": shard, "start_index": start, "entries": actual},
+                         ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(f"PASS shard {shard}: 125 IDs/order/context verified")
+          print(json.dumps({k: report[k] for k in (
+              "translated_this_run", "skipped_existing", "failed_this_run",
+              "token_usage_this_run", "estimated_cost_usd_this_run")}, ensure_ascii=False))
+          PY
+      - name: Upload shard result and report
+        uses: actions/upload-artifact@v7
+        with:
+          name: manki-translation-pilot-500-shard-${{ matrix.shard }}
+          path: |
+            data/work/shard-${{ matrix.shard }}.json
+            data/work/report-${{ matrix.shard }}.json
+          if-no-files-found: error
+          retention-days: 30
+
+  merge-and-persist:
+    needs: translate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: manki-translation-pilot-500-shard-*
+          path: downloaded-shards
+          merge-multiple: true
+      - uses: actions/download-artifact@v7
+        with:
+          name: oxford-vocabulary-full
+          path: data/source
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ env.SOURCE_RUN_ID }}
+      - name: Download initial seed for first run
+        uses: actions/download-artifact@v7
+        with:
+          name: manki-translation-pilot-50
+          path: data/seed
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ env.SEED_RUN_ID }}
+      - name: Merge shards into cumulative checkpoint
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          source = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))
+          source_rows = source["entries"]
+          source_by_id = {str(r["source_row_id"]): r for r in source_rows}
+          assert len(source_rows) == 30731 and len(source_by_id) == 30731
+          checkpoint_path = Path("data/checkpoints/translation-state.json")
+          if checkpoint_path.is_file():
+              old_rows = json.loads(checkpoint_path.read_text(encoding="utf-8"))["entries"]
+              origin = "existing persistent checkpoint"
+          else:
+              old_rows = json.loads(Path("data/seed/pilot-50.json").read_text(encoding="utf-8"))["entries"]
+              origin = "initial 50-record seed artifact"
+          merged = {str(r["source_row_id"]): r for r in old_rows}
+          assert len(merged) == len(old_rows), "Existing checkpoint has duplicate IDs"
+          for shard in range(4):
+              payload = json.loads(Path(f"downloaded-shards/shard-{shard}.json").read_text(encoding="utf-8"))
+              assert payload["shard"] == shard
+              start = shard * 125
+              rows = payload["entries"]
+              assert len(rows) == 125
+              expected = [str(r["source_row_id"]) for r in source_rows[start:start + 125]]
+              assert [str(r["source_row_id"]) for r in rows] == expected
+              for row in rows:
+                  row_id = str(row["source_row_id"])
+                  assert row_id in source_by_id
+                  for field in ("word", "topic", "category", "part_of_speech", "cefr_level"):
+                      assert row.get(field) == source_by_id[row_id].get(field)
+                  merged[row_id] = row
+          ordered = [merged[str(r["source_row_id"])] for r in source_rows
+                     if str(r["source_row_id"]) in merged]
+          ids = [str(r["source_row_id"]) for r in ordered]
+          assert len(ids) == len(set(ids))
+          assert len(ordered) >= 500
+          checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+          payload = {"schema_version": 1, "source_corpus": "oxford-vocabulary-full",
+                     "source_count": len(source_rows), "translated_record_count": len(ordered),
+                     "entries": ordered}
+          checkpoint_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          valid = sum(r.get("translation_status") in {"translated_unreviewed", "needs_review"} for r in ordered)
+          failed = sum(r.get("translation_status") == "translation_failed" for r in ordered)
+          report = {"checkpoint_origin": origin, "checkpoint_records": len(ordered),
+                    "valid_translations": valid, "failed_records": failed,
+                    "new_range": "0-499", "workers": 4}
+          Path("data/checkpoints/translation-state-report.json").write_text(
+              json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          PY
+      - name: Commit persistent checkpoint to branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/checkpoints/translation-state.json data/checkpoints/translation-state-report.json
+          if git diff --cached --quiet; then
+            echo "No checkpoint changes to commit"
+          else
+            git commit -m "data: persist cumulative vocabulary translations"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+      - name: Verify persistent checkpoint
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          payload = json.loads(Path("data/checkpoints/translation-state.json").read_text(encoding="utf-8"))
+          rows = payload["entries"]
+          ids = [str(r["source_row_id"]) for r in rows]
+          assert len(rows) >= 500 and len(ids) == len(set(ids))
+          valid = [r for r in rows if r.get("translation_status") in {"translated_unreviewed", "needs_review"}
+                   and isinstance(r.get("meaning_vi"), str) and r["meaning_vi"].strip()]
+          failed = [r for r in rows if r.get("translation_status") == "translation_failed"]
+          assert len(valid) + len(failed) == len(rows)
+          assert all(r.get("translation_source_hash") for r in rows)
+          report = json.loads(Path("data/checkpoints/translation-state-report.json").read_text(encoding="utf-8"))
+          assert report["checkpoint_records"] == len(rows)
+          print(f"PASS persisted checkpoint: {len(rows)} rows; {len(valid)} valid translations; {len(failed)} failed")
+          PY
+      - name: Upload checkpoint snapshot
+        uses: actions/upload-artifact@v7
+        with:
+          name: manki-translation-checkpoint-snapshot
+          path: |
+            data/checkpoints/translation-state.json
+            data/checkpoints/translation-state-report.json
+          if-no-files-found: error
+          retention-days: 90
