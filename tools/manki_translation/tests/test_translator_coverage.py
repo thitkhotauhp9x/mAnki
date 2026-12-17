@@ -326,3 +326,42 @@ def test_translation_cost_and_report_cover_pricing_branches(tmp_path):
     report = module._translation_report(run, stats)
     assert report["needs_review_total"] == 1
     assert "No price estimate" in report["pricing_note"]
+
+
+
+def test_record_translation_rejects_missing_updated_row(tmp_path, monkeypatch):
+    run = _TranslationRun(
+        source={"entries": [row()]},
+        rows=[row()],
+        output_by_id={},
+        translator=SimpleNamespace(),
+        journal=tmp_path / "journal.jsonl",
+        output_path=tmp_path / "output.json",
+        options=(1, False),
+    )
+    monkeypatch.setattr(
+        module, "_translate_one_row",
+        lambda *_args: (None, "translated", {}, None),
+    )
+    with pytest.raises(RuntimeError, match="did not include an updated row"):
+        module._record_translation(run, _TranslationStats(), row())
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"limit": -1}, "limit must be >= 0"),
+        ({"start_index": -1}, "start_index must be >= 0"),
+        ({"checkpoint_interval": 0}, "checkpoint_interval must be >= 1"),
+    ],
+)
+def test_translate_vocabulary_rejects_invalid_run_options(
+    tmp_path, options, message
+):
+    with pytest.raises(ValueError, match=message):
+        module.translate_vocabulary(
+            tmp_path / "unused-input.json",
+            tmp_path / "unused-output.json",
+            SimpleNamespace(),
+            **options,
+        )
