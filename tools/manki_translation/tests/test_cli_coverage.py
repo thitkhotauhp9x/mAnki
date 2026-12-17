@@ -226,3 +226,16 @@ def test_cli_rejects_duplicate_source_row_ids_file(tmp_path, monkeypatch):
     _args(monkeypatch, "--input-json", source, "--source-row-ids-file", ids_file)
     with pytest.raises(SystemExit):
         cli.main()
+
+
+def test_cli_rejects_row_id_file_combined_with_slice_options(tmp_path, monkeypatch):
+    source = tmp_path / "source.json"
+    ids_file = tmp_path / "selected-ids.json"
+    source.write_text(json.dumps({"entries": []}), encoding="utf-8")
+    ids_file.write_text(json.dumps(["a"]), encoding="utf-8")
+    _args(
+        monkeypatch, "--input-json", source,
+        "--source-row-ids-file", ids_file, "--limit", "1",
+    )
+    with pytest.raises(SystemExit):
+        cli.main()
