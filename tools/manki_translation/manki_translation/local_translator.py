@@ -80,7 +80,8 @@ class LocalQwenTranslator:
         )
         user = (
             "Hãy xác định nghĩa tiếng Việt của mục từ sau. "
-            "Ưu tiên một nghĩa ngắn gọn, đúng từ loại và lĩnh vực. " \n            "Nếu definition_en bị thiếu, đặt needs_review=true thay vì đoán.\n"
+            "Ưu tiên một nghĩa ngắn gọn, đúng từ loại và lĩnh vực. "
+            "Nếu definition_en bị thiếu, đặt needs_review=true thay vì đoán.\\n"
             + json.dumps(context, ensure_ascii=False)
         )
         messages = [
