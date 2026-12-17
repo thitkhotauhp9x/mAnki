@@ -11,7 +11,6 @@ from manki_translation.batch_persistent import (
     _select_pending,
     collect_batch,
 )
-from manki_translation.translator import _context_hash
 
 
 def _row(row_id: str, meaning: str | None = None) -> dict:
