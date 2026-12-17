@@ -130,3 +130,28 @@ def test_failed_rows_still_consume_the_untranslated_budget(tmp_path):
     assert plan["eligible_untranslated"] == 3
     assert plan["selected_words"] == 1
     assert plan["shards"]["0"] == ["row-0"]
+
+
+def test_planning_main_writes_one_json_file_per_shard(tmp_path, monkeypatch, capsys):
+    from manki_translation import planning
+
+    source = tmp_path / "source.json"
+    resume = tmp_path / "resume"
+    output = tmp_path / "plan"
+    resume.mkdir()
+    source.write_text(json.dumps({"entries": [_row(0), _row(1)]}), encoding="utf-8")
+    monkeypatch.setattr("sys.argv", [
+        "manki-translation-planning",
+        "--source", str(source),
+        "--resume-dir", str(resume),
+        "--output-dir", str(output),
+        "--max-words", "1",
+    ])
+
+    planning.main()
+
+    assert json.loads((output / "shard-0.json").read_text(encoding="utf-8")) == ["row-0"]
+    assert json.loads((output / "shard-1.json").read_text(encoding="utf-8")) == []
+    summary = json.loads((output / "plan-summary.json").read_text(encoding="utf-8"))
+    assert summary["selected_words"] == 1
+    assert '"selected_words": 1' in capsys.readouterr().out
