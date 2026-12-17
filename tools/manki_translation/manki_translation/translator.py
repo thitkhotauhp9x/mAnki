@@ -56,7 +56,7 @@ def _translation_user_prompt(context: dict[str, Any]) -> str:
         "Ưu tiên nghĩa thuộc Topic và Category; dùng POS và CEFR để tinh chỉnh. "
         "Không suy diễn thông tin ngoài ngữ cảnh. "
         "Chỉ trả JSON với đúng 3 khóa: meaning_vi, needs_review, review_reason. "
-        "Không được dùng khóa translation.\\n"
+        "Không được dùng khóa translation.\n"
         + json.dumps(context, ensure_ascii=False)
     )
 
