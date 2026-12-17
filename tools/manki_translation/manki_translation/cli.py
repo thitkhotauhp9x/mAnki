@@ -35,6 +35,40 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _selected_source_ids(args: argparse.Namespace, parser: argparse.ArgumentParser) -> set[str] | None:
+    path = args.source_row_ids_file
+    if path is None:
+        return None
+    if args.limit or args.start_index or args.worker_index is not None:
+        parser.error("--source-row-ids-file cannot be combined with slice/worker options")
+    try:
+        selected_ids = json.loads(path.read_text(encoding="utf-8"))
+        valid = (
+            isinstance(selected_ids, list)
+            and all(isinstance(row_id, str) and row_id.strip() for row_id in selected_ids)
+            and len(selected_ids) == len(set(selected_ids))
+        )
+        if not valid:
+            raise ValueError("Expected a JSON array of unique non-empty source_row_id strings")
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        parser.error(f"Invalid source row IDs file: {exc}")
+    return set(selected_ids)
+
+
+def _apply_worker_slice(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
+    if args.worker_index is None:
+        return
+    if args.limit:
+        parser.error("--worker-index cannot be combined with --limit")
+    try:
+        source_data = json.loads(args.input_json.read_text(encoding="utf-8"))
+        start, end = worker_bounds(len(source_data["entries"]), args.worker_index, 2)
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+        parser.error(f"Invalid worker input: {exc}")
+    args.start_index = start
+    args.limit = end - start
+
+
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
@@ -42,33 +76,8 @@ def main() -> None:
         parser.error("--limit must be >= 0")
     if args.start_index < 0:
         parser.error("--start-index must be >= 0")
-    selected_source_row_ids = None
-    if args.source_row_ids_file is not None:
-        if args.limit or args.start_index or args.worker_index is not None:
-            parser.error("--source-row-ids-file cannot be combined with slice/worker options")
-        try:
-            selected_ids = json.loads(
-                args.source_row_ids_file.read_text(encoding="utf-8")
-            )
-            if (
-                not isinstance(selected_ids, list)
-                or any(not isinstance(row_id, str) or not row_id.strip() for row_id in selected_ids)
-                or len(selected_ids) != len(set(selected_ids))
-            ):
-                raise ValueError("Expected a JSON array of unique non-empty source_row_id strings")
-            selected_source_row_ids = set(selected_ids)
-        except (OSError, json.JSONDecodeError, ValueError) as exc:
-            parser.error(f"Invalid source row IDs file: {exc}")
-    if args.worker_index is not None:
-        if args.limit:
-            parser.error("--worker-index cannot be combined with --limit")
-        try:
-            source_data = json.loads(args.input_json.read_text(encoding="utf-8"))
-            start, end = worker_bounds(len(source_data["entries"]), args.worker_index, 2)
-        except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
-            parser.error(f"Invalid worker input: {exc}")
-        args.start_index = start
-        args.limit = end - start
+    selected_source_row_ids = _selected_source_ids(args, parser)
+    _apply_worker_slice(args, parser)
     if args.checkpoint_interval < 1:
         parser.error("--checkpoint-interval must be >= 1")
     if not args.input_json.is_file():
