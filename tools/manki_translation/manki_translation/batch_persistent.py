@@ -100,7 +100,7 @@ def _replay_journal(
             ]
         current[row_id] = result
         checkpoint["translated_record_count"] = len(checkpoint["entries"])
-        _atomic_json(checkpoint_path, checkpoint)
+        _atomic_write(checkpoint_path, checkpoint)
         applied += 1
     return applied
 
@@ -137,7 +137,8 @@ def submit_batch(
     client: Any | None = None,
     model: str | None = None,
 ) -> dict[str, Any]:
-    """Prepare and submit exactly 500 records; persist Batch ID before returning."""\n    # pylint: disable=too-many-locals
+    """Prepare and submit exactly 500 records; persist Batch ID before returning."""
+    # pylint: disable=too-many-locals
     configured_model = model or os.getenv("AI_MODEL", "").strip()
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not configured_model or not api_key:
@@ -202,7 +203,8 @@ def collect_batch(
     *,
     client: Any | None = None,
 ) -> dict[str, Any]:
-    """Collect a previously submitted Batch and persist each valid row immediately."""\n    # pylint: disable=too-many-locals,too-many-statements
+    """Collect a previously submitted Batch and persist each valid row immediately."""
+    # pylint: disable=too-many-locals,too-many-statements
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not api_key and client is None:
         raise ValueError("OPENAI_API_KEY is required")
@@ -216,7 +218,6 @@ def collect_batch(
         raise ValueError("Source corpus must contain exactly 30,731 unique records")
     _replay_journal(checkpoint_path, journal_path, checkpoint, source_by_id)
     checkpoint = _read_payload(checkpoint_path, "checkpoint")
-    checkpoint_by_id = _index_rows(checkpoint["entries"], "checkpoint")
     selected = {row_id: source_by_id[row_id] for row_id in manifest["source_row_ids"]}
     rows_by_custom = {_custom_id(row_id): row for row_id, row in selected.items()}
     api = client or OpenAI(api_key=api_key, max_retries=2, timeout=60)
@@ -257,7 +258,6 @@ def collect_batch(
         try:
             result = _parse_output_line(line, rows_by_custom, manifest["model"])
             _persist_one(checkpoint_path, journal_path, checkpoint, source_by_id, result)
-            checkpoint_by_id[row_id] = result
             persisted.add(row_id)
             manifest["persisted_source_row_ids"] = sorted(persisted)
             manifest["status"] = "collecting"
