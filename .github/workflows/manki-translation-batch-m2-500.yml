@@ -109,7 +109,7 @@ jobs:
         working-directory: tools/manki_translation
         run: |
           mkdir -p ../../artifacts/m2
-          python -m manki_translation.batch_persistent submit \
+          python -m manki_translation.batch_pilot submit \
             --source ../../data/source/vocabulary.json \
             --checkpoint "../../$CHECKPOINT_PATH" \
             --manifest ../../artifacts/m2/m2-manifest.json \
@@ -118,7 +118,7 @@ jobs:
         if: inputs.action == 'collect'
         working-directory: tools/manki_translation
         run: |
-          python -m manki_translation.batch_persistent collect \
+          python -m manki_translation.batch_pilot collect \
             --source ../../data/source/vocabulary.json \
             --checkpoint "../../$CHECKPOINT_PATH" \
             --manifest ../../artifacts/m2/m2-manifest.json \
