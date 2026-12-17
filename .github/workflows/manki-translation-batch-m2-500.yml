@@ -68,7 +68,7 @@ jobs:
         if: inputs.action == 'collect'
         uses: actions/download-artifact@v7
         with:
-          name: ${{ env.ARTIFACT_NAME }}
+          name: ${{ env.ARTIFACT_NAME }}-${{ inputs.manifest_run_id }}
           path: .
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
