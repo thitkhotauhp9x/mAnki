@@ -44,6 +44,7 @@ def build_translation_plan(
         source_ids.append(row_id)
     if len(source_ids) != len(set(source_ids)):
         raise ValueError("Source contains duplicate source_row_id")
+    source_id_set = set(source_ids)
 
     previous_by_id: dict[str, dict[str, Any]] = {}
     for shard_index in range(shard_count):
@@ -106,12 +107,15 @@ def main() -> None:
         target = args.output_dir / f"shard-{shard}.json"
         temporary = target.with_name(target.name + ".tmp")
         temporary.write_text(
-            json.dumps(row_ids, ensure_ascii=False, indent=2) + "\\n",
+            json.dumps(row_ids, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
         temporary.replace(target)
     summary = args.output_dir / "plan-summary.json"
-    summary.write_text(json.dumps(plan, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    summary.write_text(
+        json.dumps(plan, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
     print(json.dumps({
         key: value for key, value in plan.items() if key != "shards"
     }, ensure_ascii=False, indent=2))
