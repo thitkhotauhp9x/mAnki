@@ -94,7 +94,7 @@ def test_collect_persists_valid_rows_one_by_one_and_reports_missing(tmp_path: Pa
             error_file_id=None,
         )),
         files=SimpleNamespace(content=lambda _: SimpleNamespace(
-            content=("\n".join(output_lines)).encode("utf-8")
+            content=("\n".join(output_lines) + "\n\n").encode("utf-8")
         )),
     )
     monkeypatch.setenv("OPENAI_API_KEY", "test")
