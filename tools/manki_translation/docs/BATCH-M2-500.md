@@ -10,7 +10,7 @@ scrape dictionaries, mutate the source corpus, or import into Anki.
    with action `submit`. It selects 500 untranslated rows, creates JSONL,
    submits one OpenAI Batch, and saves the returned Batch ID in the manifest.
 2. When that Batch is complete, run the workflow again with action `collect`
-   and the previous run ID in `manifest_run_id`. This retrieves the existing
+   and the previous run ID in `manifest_run_id`. The collector restores the checkpoint and journal from that run. This retrieves the existing
    Batch by ID; it does not submit a replacement Batch.
 
 If collection is interrupted, run `collect` again using the latest run ID that

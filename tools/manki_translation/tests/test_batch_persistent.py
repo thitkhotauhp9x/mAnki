@@ -132,3 +132,46 @@ def test_collect_resumes_non_completed_batch_without_resubmitting(tmp_path: Path
     assert result["batch_id"] == "existing-batch"
     assert result["status"] == "in_progress"
     assert result["persisted"] == 0
+
+
+def test_collect_replays_journal_before_polling_existing_batch(tmp_path: Path, monkeypatch):
+    source_rows = [_row(f"r{i}") for i in range(30_731)]
+    source_path = tmp_path / "source.json"
+    checkpoint_path = tmp_path / "checkpoint.json"
+    manifest_path = tmp_path / "manifest.json"
+    journal_path = tmp_path / "journal.jsonl"
+    source_path.write_text(json.dumps({"entries": source_rows}), encoding="utf-8")
+    checkpoint_path.write_text(json.dumps({"entries": [], "translated_record_count": 0}), encoding="utf-8")
+    row = source_rows[0]
+    from manki_translation.translator import _context_hash
+    result = {
+        **row,
+        "meaning_vi": "nghĩa đã lưu",
+        "translation_status": "translated_unreviewed",
+        "translation_model": "test-model",
+        "translation_reviewed": False,
+        "translation_review_reason": None,
+        "translation_usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2, "cached_tokens": 0},
+        "translation_source_hash": _context_hash(row),
+    }
+    _append_journal(journal_path, {
+        "source_row_id": row["source_row_id"],
+        "source_hash": _context_hash(row),
+        "result": result,
+    })
+    manifest_path.write_text(json.dumps({
+        "milestone": "M2", "model": "test-model",
+        "source_row_ids": [item["source_row_id"] for item in source_rows[:500]],
+        "persisted_source_row_ids": [], "batch_id": "existing-batch",
+    }), encoding="utf-8")
+    fake = SimpleNamespace(
+        batches=SimpleNamespace(retrieve=lambda batch_id: SimpleNamespace(
+            id=batch_id, status="in_progress", output_file_id=None, error_file_id=None,
+        )),
+    )
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    report = collect_batch(source_path, checkpoint_path, manifest_path, journal_path, client=fake)
+    checkpoint = json.loads(checkpoint_path.read_text(encoding="utf-8"))
+    assert report["status"] == "in_progress"
+    assert checkpoint["translated_record_count"] == 1
+    assert checkpoint["entries"][0]["meaning_vi"] == "nghĩa đã lưu"
