@@ -494,7 +494,7 @@ def test_collect_rejects_unknown_and_duplicate_custom_ids(tmp_path: Path, monkey
     valid_id = _custom_id("r0")
     duplicate = (
         json.dumps({"custom_id": valid_id})
-        + "\\n"
+        + "\n"
         + json.dumps({"custom_id": valid_id})
     ).encode()
     with pytest.raises(ValueError, match="Duplicate Batch custom_id"):
@@ -600,7 +600,10 @@ def test_collect_rejects_source_corpus_with_wrong_count(tmp_path: Path, monkeypa
     checkpoint_path = tmp_path / "checkpoint.json"
     manifest_path = tmp_path / "manifest.json"
     source_path.write_text(json.dumps({"entries": [_row("one")]}), encoding="utf-8")
-    checkpoint_path.write_text(json.dumps({"entries": [], "translated_record_count": 0}), encoding="utf-8")
+    checkpoint_path.write_text(
+        json.dumps({"entries": [], "translated_record_count": 0}),
+        encoding="utf-8",
+    )
     manifest_path.write_text(json.dumps({
         "milestone": "M2", "source_row_ids": [f"r{i}" for i in range(500)],
         "persisted_source_row_ids": [], "batch_id": "batch",
