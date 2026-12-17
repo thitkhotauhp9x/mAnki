@@ -9,24 +9,9 @@ from typing import Any
 from .translator import _context_hash, _should_skip_translation
 
 
-def build_translation_plan(
-    source_path: Path,
-    resume_dir: Path,
-    *,
-    max_words: int = 0,
-    shard_size: int = 2000,
-    shard_count: int = 16,
-) -> dict[str, Any]:
-    """Select up to max_words untranslated rows globally, then group IDs by shard.
-
-    A zero max_words value means no limit. Existing translations are excluded
-    only when their source-context hash still matches the immutable source.
-    """
-    if max_words < 0:
-        raise ValueError("max_words must be >= 0")
-    if shard_size < 1 or shard_count < 1:
-        raise ValueError("shard_size and shard_count must be >= 1")
-
+def _load_source_rows(
+    source_path: Path, shard_size: int, shard_count: int
+) -> tuple[list[dict[str, Any]], list[str], set[str]]:
     source = json.loads(source_path.read_text(encoding="utf-8"))
     if not isinstance(source, dict) or not isinstance(source.get("entries"), list):
         raise ValueError("Source JSON must contain an entries array")
@@ -34,7 +19,7 @@ def build_translation_plan(
     if len(rows) > shard_size * shard_count:
         raise ValueError("Source corpus exceeds configured shard capacity")
 
-    source_ids: list[str] = []
+    source_ids = []
     for row in rows:
         if not isinstance(row, dict):
             raise ValueError("Source entries must be JSON objects")
@@ -44,8 +29,12 @@ def build_translation_plan(
         source_ids.append(row_id)
     if len(source_ids) != len(set(source_ids)):
         raise ValueError("Source contains duplicate source_row_id")
-    source_id_set = set(source_ids)
+    return rows, source_ids, set(source_ids)
 
+
+def _load_previous_rows(
+    resume_dir: Path, shard_count: int, source_id_set: set[str]
+) -> dict[str, dict[str, Any]]:
     previous_by_id: dict[str, dict[str, Any]] = {}
     for shard_index in range(shard_count):
         checkpoint_path = resume_dir / f"shard-{shard_index}.json"
@@ -64,12 +53,23 @@ def build_translation_plan(
             if row_id in previous_by_id:
                 raise ValueError(f"Duplicate checkpoint source_row_id: {row_id}")
             previous_by_id[row_id] = previous
+    return previous_by_id
 
-    selected_by_shard: dict[int, list[str]] = {
-        index: [] for index in range(shard_count)
+
+def _select_rows_by_shard(
+    rows: list[dict[str, Any]],
+    source_ids: list[str],
+    previous_by_id: dict[str, dict[str, Any]],
+    *,
+    max_words: int,
+    shard_size: int,
+    shard_count: int,
+) -> tuple[dict[str, list[str]], int]:
+    selected: dict[str, list[str]] = {
+        str(index): [] for index in range(shard_count)
     }
-    selected_total = 0
     eligible_total = 0
+    selected_total = 0
     for source_index, row in enumerate(rows):
         previous = previous_by_id.get(source_ids[source_index], row)
         if _should_skip_translation(previous, _context_hash(row), retry_failed=True):
@@ -78,15 +78,44 @@ def build_translation_plan(
         if max_words and selected_total >= max_words:
             continue
         shard_index = source_index // shard_size
-        selected_by_shard[shard_index].append(source_ids[source_index])
+        selected[str(shard_index)].append(source_ids[source_index])
         selected_total += 1
+    return selected, eligible_total
 
+
+def build_translation_plan(
+    source_path: Path,
+    resume_dir: Path,
+    *,
+    max_words: int = 0,
+    shard_size: int = 2000,
+    shard_count: int = 16,
+) -> dict[str, Any]:
+    """Select up to max_words untranslated rows globally, then group IDs by shard.
+
+    A zero max_words value means no limit. Existing translations are excluded
+    only when their source-context hash still matches the immutable source.
+    Failed rows remain eligible and consume the translation budget.
+    """
+    if max_words < 0:
+        raise ValueError("max_words must be >= 0")
+    if shard_size < 1 or shard_count < 1:
+        raise ValueError("shard_size and shard_count must be >= 1")
+    rows, source_ids, source_id_set = _load_source_rows(
+        source_path, shard_size, shard_count
+    )
+    previous_by_id = _load_previous_rows(resume_dir, shard_count, source_id_set)
+    selected, eligible_total = _select_rows_by_shard(
+        rows, source_ids, previous_by_id,
+        max_words=max_words, shard_size=shard_size, shard_count=shard_count,
+    )
+    selected_total = sum(len(row_ids) for row_ids in selected.values())
     return {
         "source_entries": len(rows),
         "max_words": max_words,
         "eligible_untranslated": eligible_total,
         "selected_words": selected_total,
-        "shards": {str(key): value for key, value in selected_by_shard.items()},
+        "shards": selected,
     }
 
 
