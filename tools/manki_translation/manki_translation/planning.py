@@ -58,7 +58,7 @@ def build_translation_plan(
             if not isinstance(previous, dict):
                 raise ValueError(f"Invalid row in checkpoint artifact: {checkpoint_path}")
             row_id = str(previous.get("source_row_id", "")).strip()
-            if not row_id or row_id not in set(source_ids):
+            if not row_id or row_id not in source_id_set:
                 raise ValueError(f"Unknown or missing checkpoint source_row_id: {row_id!r}")
             if row_id in previous_by_id:
                 raise ValueError(f"Duplicate checkpoint source_row_id: {row_id}")
