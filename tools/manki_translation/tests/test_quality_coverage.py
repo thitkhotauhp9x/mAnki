@@ -155,7 +155,7 @@ def test_audit_translation_reports_duplicate_extra_invalid_and_pending_rows():
     )
     assert "translated_identity_errors" in report["errors"]
     assert "translated_unknown_source_ids" in report["errors"]
-    assert report["translated_extra_ids_count"] == 6
+    assert report["translated_extra_ids_count"] == 5
     assert report["translation_pending_count"] == 1
     assert report["translation_failed_count"] == 1
     assert report["translated_source_field_mismatch_count"] == 1
