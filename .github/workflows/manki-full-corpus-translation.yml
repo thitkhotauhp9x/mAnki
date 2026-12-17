@@ -265,7 +265,7 @@ jobs:
         run: |
           count=$(find data/resume -maxdepth 1 -type f -name 'shard-*.json' | wc -l)
           if [ "$count" -eq 0 ]; then
-            echo "::error::No shard checkpoints found in resume_run_id"
+            echo "::error::No prepared shard checkpoints were restored"
             exit 1
           fi
       - name: Install translation package
