@@ -191,7 +191,7 @@ def submit_batch(
         "error_file_id": None,
         "persisted_source_row_ids": [],
     }
-    _atomic_json(manifest_path, manifest)
+    _atomic_write(manifest_path, manifest)
     return manifest
 
 
@@ -224,7 +224,7 @@ def collect_batch(
     batch = api.batches.retrieve(manifest["batch_id"])
     manifest["status"] = batch.status
     if batch.status != "completed":
-        _atomic_json(manifest_path, manifest)
+        _atomic_write(manifest_path, manifest)
         if batch.status in {"failed", "expired", "cancelled"}:
             raise RuntimeError(f"Batch ended with status {batch.status}")
         persisted_count = len(manifest["persisted_source_row_ids"])
@@ -236,7 +236,7 @@ def collect_batch(
         }
     manifest["output_file_id"] = batch.output_file_id
     manifest["error_file_id"] = batch.error_file_id
-    _atomic_json(manifest_path, manifest)
+    _atomic_write(manifest_path, manifest)
     if not batch.output_file_id:
         raise RuntimeError("Completed Batch has no output_file_id")
     content = api.files.content(batch.output_file_id).content.decode("utf-8")
@@ -261,14 +261,14 @@ def collect_batch(
             persisted.add(row_id)
             manifest["persisted_source_row_ids"] = sorted(persisted)
             manifest["status"] = "collecting"
-            _atomic_json(manifest_path, manifest)
+            _atomic_write(manifest_path, manifest)
         except (ValueError, TypeError, KeyError) as exc:
             errors.append({"source_row_id": row_id, "error": str(exc)})
     missing = sorted(set(manifest["source_row_ids"]) - seen)
     manifest["status"] = "collected" if not missing and not errors else "partial"
     manifest["missing_source_row_ids"] = missing
     manifest["row_errors"] = errors
-    _atomic_json(manifest_path, manifest)
+    _atomic_write(manifest_path, manifest)
     return {
         "status": manifest["status"],
         "batch_id": batch.id,
