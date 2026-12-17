@@ -6,7 +6,7 @@ from manki_translation.models import TranslationOutput, translation_context
 
 def test_translation_context_uses_existing_lexical_metadata():
     assert translation_context({
-        "word": "bank", "part_of_speech": "noun", "topic": "Money",
+        "word": "bank", "definition_en": "the land along the side of a river",\n        "example_sentence_en": "They walked along the bank.",\n        "part_of_speech": "noun", "topic": "Money",
         "category": "Finance", "cefr_level": "B1", "word_url": "ignored",
     }) == {
         "word": "bank", "part_of_speech": "noun", "topic": "Money",
