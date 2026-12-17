@@ -111,6 +111,9 @@ class LocalQwenTranslator:
         reason = parsed.get("review_reason")
         if reason is not None and not isinstance(reason, str):
             raise ValueError("Local model review_reason must be a string or null")
+        if not context["definition_en"]:
+            needs_review = True
+            reason = reason or "Missing source dictionary definition; translation requires review"
 
         return {
             "meaning_vi": meaning.strip(),
