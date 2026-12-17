@@ -13,7 +13,7 @@ from openai import OpenAI
 
 from .models import TranslationOutput, translation_context
 from .quality import PRESERVED_FIELDS
-from .translator import SYSTEM_PROMPT, _context_hash
+from .translator import _chat_completion_body, _context_hash, _translation_user_prompt
 
 
 def _read_payload(path: Path, label: str) -> dict[str, Any]:
@@ -71,28 +71,12 @@ def _request_line(row: dict[str, Any], model: str) -> dict[str, Any]:
     context = translation_context(row)
     if not context["word"]:
         raise ValueError(f"Missing word for {row['source_row_id']}")
-    prompt = (
-        "Dịch từ/cụm từ sang tiếng Việt theo ngữ cảnh được cung cấp. "
-        "Ưu tiên nghĩa thuộc Topic và Category; dùng POS và CEFR để tinh chỉnh. "
-        "Không suy diễn thông tin ngoài ngữ cảnh. "
-        "Chỉ trả JSON với đúng 3 khóa: meaning_vi, needs_review, review_reason. "
-        "Không được dùng khóa translation.\n"
-        + json.dumps(context, ensure_ascii=False)
-    )
+    prompt = _translation_user_prompt(context)
     return {
         "custom_id": _custom_id(str(row["source_row_id"])),
         "method": "POST",
         "url": "/v1/chat/completions",
-        "body": {
-            "model": model,
-            "reasoning_effort": "none",
-            "temperature": 0.2,
-            "response_format": {"type": "json_object"},
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": prompt},
-            ],
-        },
+        "body": _chat_completion_body(model, prompt),
     }
 
 
@@ -153,7 +137,7 @@ def _parse_output_line(
     }
 
 
-def run_pilot(
+# The function is an orchestration boundary for input, remote Batch lifecycle, and audit.\ndef run_pilot(
     source_path: Path,
     checkpoint_path: Path,
     output_path: Path,
@@ -164,6 +148,7 @@ def run_pilot(
     timeout_seconds: int = 7200,
 ) -> dict[str, Any]:
     """Submit one Batch, wait for completion, validate results, and write isolated output."""
+    # pylint: disable=too-many-locals,too-many-branches,too-many-statements
     model = os.getenv("AI_MODEL", "").strip()
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not model:
