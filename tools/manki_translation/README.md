@@ -66,9 +66,20 @@ tokens and $0.50/1M output tokens. Other model prices are not guessed.
 
 ## Tests
 
+Run the unit tests with branch-aware coverage:
+
 ```bash
-pytest
+python -m pytest \
+  --cov=manki_translation \
+  --cov-branch \
+  --cov-report=term-missing \
+  --cov-report=html:coverage/html
 ```
+
+Open `coverage/html/index.html` in a browser to inspect coverage by file and
+source line. The Python test workflow also uploads this HTML report as the
+`manki-translation-coverage` artifact and displays line/branch totals in the
+GitHub Actions run summary.
 
 No LangChain, Oxford scraping, Anki import, or mutation of the legacy 508-note
 CSV, original vocabulary JSON, card templates, or CSS is performed.
