@@ -15,7 +15,7 @@ from .batch_pilot import (
     _parse_output_line,
     _read_payload,
     _request_line,
-    select_pending as _select_pending,
+    select_pending,
 )
 from .quality import PRESERVED_FIELDS
 from .translator import (
@@ -110,22 +110,10 @@ def _select_pending(
     checkpoint_rows: list[dict[str, Any]],
     limit: int,
 ) -> list[dict[str, Any]]:
+    """Enforce the fixed M2 batch size and reuse M1 pending-row selection."""
     if limit != 500:
         raise ValueError("M2 requires exactly 500 records")
-    source = _index_rows(source_rows, "source")
-    checkpoint = _index_rows(checkpoint_rows, "checkpoint")
-    pending = []
-    for row_id, row in source.items():
-        previous = checkpoint.get(row_id, {})
-        meaning = previous.get("meaning_vi")
-        if isinstance(meaning, str) and meaning.strip():
-            continue
-        pending.append(row)
-        if len(pending) == limit:
-            break
-    if len(pending) != limit:
-        raise ValueError(f"Expected 500 pending records; found {len(pending)}")
-    return pending
+    return select_pending(source_rows, checkpoint_rows, limit)
 
 
 def submit_batch(
