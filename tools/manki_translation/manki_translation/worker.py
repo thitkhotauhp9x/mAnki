@@ -57,24 +57,14 @@ class _WorkerMergeState:
     worker_size: int
 
 
-def _read_worker_shard(
+def _validate_worker_output_rows(
     worker_index: int,
-    path: str | Path,
-    *,
+    rows: list[dict],
     source_rows: list[dict],
     source_ids: list[str],
-    worker_size: int,
+    start: int,
+    end: int,
 ) -> tuple[list[dict], list[str]]:
-    start, end = worker_bounds(len(source_rows), worker_index, worker_size)
-    payload = json.loads(Path(path).read_text(encoding="utf-8"))
-    if not isinstance(payload, dict):
-        raise ValueError(f"Worker {worker_index} output must be an object")
-    rows = payload.get("entries")
-    if not isinstance(rows, list):
-        raise ValueError(f"Worker {worker_index} output has no entries array")
-    if any(not isinstance(row, dict) for row in rows):
-        raise ValueError(f"Worker {worker_index} entries must contain objects only")
-
     worker_ids = [
         str(row["source_row_id"]) if row.get("source_row_id") is not None else ""
         for row in rows
@@ -98,6 +88,28 @@ def _read_worker_shard(
             f"Worker {worker_index} shard mismatch: expected {expected_ids}, got {actual}"
         )
     return local_rows, actual
+
+
+def _read_worker_shard(
+    worker_index: int,
+    path: str | Path,
+    *,
+    source_rows: list[dict],
+    source_ids: list[str],
+    worker_size: int,
+) -> tuple[list[dict], list[str]]:
+    start, end = worker_bounds(len(source_rows), worker_index, worker_size)
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError(f"Worker {worker_index} output must be an object")
+    rows = payload.get("entries")
+    if not isinstance(rows, list):
+        raise ValueError(f"Worker {worker_index} output has no entries array")
+    if any(not isinstance(row, dict) for row in rows):
+        raise ValueError(f"Worker {worker_index} entries must contain objects only")
+    return _validate_worker_output_rows(
+        worker_index, rows, source_rows, source_ids, start, end
+    )
 
 
 def _merge_worker_rows(
