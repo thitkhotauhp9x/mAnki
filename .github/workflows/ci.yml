@@ -72,6 +72,56 @@ jobs:
       - name: Run complete verification pipeline
         run: docker compose --profile verify run --rm verify
 
+      - name: Add test coverage summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          report_path = Path("coverage/coverage-summary.json")
+          summary_lines = ["## Test coverage (Vitest)", ""]
+
+          if report_path.is_file():
+              report = json.loads(report_path.read_text(encoding="utf-8"))
+              totals = report.get("total", {})
+              summary_lines.extend([
+                  "| Metric | Covered / Total | Coverage |",
+                  "|---|---:|---:|",
+              ])
+              for label, key in [
+                  ("Statements", "statements"),
+                  ("Branches", "branches"),
+                  ("Functions", "functions"),
+                  ("Lines", "lines"),
+              ]:
+                  metric = totals.get(key, {})
+                  covered = metric.get("covered", 0)
+                  total = metric.get("total", 0)
+                  percent = metric.get("pct", 0)
+                  summary_lines.append(
+                      "| {} | {} / {} | {:.1f}% |".format(
+                          label, covered, total, percent
+                      )
+                  )
+          else:
+              summary_lines.append(
+                  "Coverage summary was not generated. Check the test step logs."
+              )
+
+          summary_lines.extend([
+              "",
+              "The detailed HTML report is in coverage/index.html inside "
+              "the manki-ci-results artifact.",
+              "",
+          ])
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open(
+              "a", encoding="utf-8"
+          ) as summary_file:
+              summary_file.write("\n".join(summary_lines))
+          PY
+
       - name: Upload coverage and generated templates
         if: always()
         uses: actions/upload-artifact@v7.0.2

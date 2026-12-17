@@ -77,6 +77,10 @@ Pull requests never receive package-write permission and never publish images.
 
 The separate `Anki Native E2E` workflow builds the upstream Anki source (pinned to 26.11) in an isolated Docker image and runs Anki's official Playwright + mediasrv test harness. This is distinct from the project's Chromium browser smoke tests. See the [native Anki E2E guide](ANKI-E2E.md) for local Docker Compose commands, resource requirements, and limitations.
 
+## Test coverage
+
+See the [test coverage guide](TEST-COVERAGE.md) for local HTML reports and GitHub Actions artifacts.
+
 ## Code quality
 
 Static checks for JavaScript, CSS, HTML, Dockerfile, GitHub Actions and Markdown are described in the [quality gates guide](QUALITY-GATES.md).
