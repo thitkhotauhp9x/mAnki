@@ -243,8 +243,16 @@ jobs:
           repository: ${{ github.repository }}
           run-id: ${{ inputs.resume_run_id }}
         continue-on-error: true
+      - name: Upload prepared resume shard checkpoints
+        if: inputs.resume_run_id != '' || inputs.resume_corpus_run_ids != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: manki-translation-resume-checkpoints-${{ github.run_id }}
+          path: data/resume/shard-*.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Verify resume checkpoint availability
-        if: inputs.resume_run_id != ''
+        if: inputs.resume_run_id != '' || inputs.resume_corpus_run_ids != ''
         run: |
           count=$(find data/resume -maxdepth 1 -type f -name 'shard-*.json' | wc -l)
           if [ "$count" -eq 0 ]; then
@@ -312,16 +320,15 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           run-id: ${{ github.run_id }}
-      - name: Download prior shard checkpoint when resuming
-        if: inputs.resume_run_id != ''
+      - name: Download prepared resume shard checkpoints
+        if: inputs.resume_run_id != '' || inputs.resume_corpus_run_ids != ''
         uses: actions/download-artifact@v7
         with:
-          name: manki-translation-shard-${{ matrix.shard }}
+          name: manki-translation-resume-checkpoints-${{ github.run_id }}
           path: data/resume
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          run-id: ${{ inputs.resume_run_id }}
-        continue-on-error: true
+          run-id: ${{ github.run_id }}
       - name: Restore prior shard rows
         run: |
           mkdir -p data/shards
