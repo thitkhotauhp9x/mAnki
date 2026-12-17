@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS corpus_entries (
     PRIMARY KEY (source_row_id),
     KEY idx_corpus_word (word),
     KEY idx_corpus_topic_category (topic, category)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS translation_runs (
     source_run_id VARCHAR(32) NOT NULL,
@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS translation_runs (
     metadata JSON NULL,
     PRIMARY KEY (source_run_id),
     UNIQUE KEY uq_translation_runs_artifact (artifact_sha256)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS translation_versions (
     translation_id BIGINT NOT NULL AUTO_INCREMENT,
@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS translation_versions (
     KEY idx_translation_run (source_run_id),
     KEY idx_translation_conflict (is_conflict),
     KEY idx_translation_status (translation_status)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS canonical_translations (
     source_row_id VARCHAR(128) NOT NULL,
@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS canonical_translations (
     PRIMARY KEY (source_row_id),
     UNIQUE KEY uq_canonical_translation_id (translation_id),
     KEY idx_canonical_selected_at (selected_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS corpus_import_batches (
     batch_id BIGINT NOT NULL AUTO_INCREMENT,
@@ -80,4 +80,4 @@ CREATE TABLE IF NOT EXISTS corpus_import_batches (
     UNIQUE KEY uq_corpus_import_batch_key (batch_key),
     KEY idx_corpus_import_run (source_run_id),
     KEY idx_corpus_import_status (status)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
