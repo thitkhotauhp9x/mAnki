@@ -206,6 +206,19 @@ def collect_batch(
         raise ValueError("Source corpus must contain exactly 30,731 unique records")
     _replay_journal(checkpoint_path, journal_path, checkpoint, source_by_id)
     checkpoint = _read_payload(checkpoint_path, "checkpoint")
+    checkpoint_by_id = _index_rows(checkpoint["entries"], "checkpoint")
+    persisted = set(manifest["persisted_source_row_ids"])
+    for row_id in manifest["source_row_ids"]:
+        previous = checkpoint_by_id.get(row_id, {})
+        meaning = previous.get("meaning_vi")
+        if (
+            isinstance(meaning, str)
+            and meaning.strip()
+            and previous.get("translation_source_hash") == _context_hash(source_by_id[row_id])
+        ):
+            persisted.add(row_id)
+    manifest["persisted_source_row_ids"] = sorted(persisted)
+    _atomic_write(manifest_path, manifest)
     selected = {row_id: source_by_id[row_id] for row_id in manifest["source_row_ids"]}
     rows_by_custom = {_custom_id(row_id): row for row_id, row in selected.items()}
     api = client or OpenAI(api_key=api_key, max_retries=2, timeout=60)
@@ -229,7 +242,6 @@ def collect_batch(
         raise RuntimeError("Completed Batch has no output_file_id")
     content = api.files.content(batch.output_file_id).content.decode("utf-8")
     seen: set[str] = set()
-    persisted = set(manifest["persisted_source_row_ids"])
     errors: list[dict[str, str]] = []
     for raw_line in content.splitlines():
         if not raw_line.strip():

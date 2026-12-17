@@ -184,5 +184,6 @@ def test_collect_replays_journal_before_polling_existing_batch(tmp_path: Path, m
     report = collect_batch(source_path, checkpoint_path, manifest_path, journal_path, client=fake)
     checkpoint = json.loads(checkpoint_path.read_text(encoding="utf-8"))
     assert report["status"] == "in_progress"
+    assert report["persisted"] == 1
     assert checkpoint["translated_record_count"] == 1
     assert checkpoint["entries"][0]["meaning_vi"] == "nghĩa đã lưu"
