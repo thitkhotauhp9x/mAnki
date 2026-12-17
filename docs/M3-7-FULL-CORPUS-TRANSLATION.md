@@ -41,4 +41,14 @@ The manual workflow exposes an `ai_provider` selector:
 
 The selected provider is passed explicitly to every shard and retry invocation. Empty shards do not load the local model; they still produce a complete unchanged checkpoint so merge and audit retain all source rows. The final audit report records the selected provider and model.
 
+## Optional repository persistence
+
+The manual workflow GUI includes an `update_repository` checkbox, disabled by
+default. When unchecked, the translated corpus and audit report remain workflow
+artifacts only. When checked, a separate least-privilege job runs only after the
+merge and audit job succeeds, then commits the audited corpus and report to
+`data/translated/full-corpus/` on the branch used to dispatch the workflow.
+The job never force-pushes; a concurrent branch update causes the persistence
+step to fail safely rather than overwrite newer commits.
+
 Local inference is intended for inexpensive workflow/integration testing, not as a quality-equivalent replacement for OpenAI. Start with a small `max_words` value (for example, `2` or `10`) because GitHub-hosted runners use CPU inference and model downloads add setup time. Increase the limit only after checking runtime, output validity, and review flags. The default remains `openai` to avoid silently changing existing runs.
