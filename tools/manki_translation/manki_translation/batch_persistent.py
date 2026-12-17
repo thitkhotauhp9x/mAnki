@@ -18,7 +18,12 @@ from .batch_pilot import (
     select_pending as _select_pending,
 )
 from .quality import PRESERVED_FIELDS
-from .translator import (\n    _append_journal,\n    _atomic_write,\n    _context_hash,\n    _read_journal,\n)
+from .translator import (
+    _append_journal,
+    _atomic_write,
+    _context_hash,
+    _read_journal,
+)
 
 
 def _persist_one(
