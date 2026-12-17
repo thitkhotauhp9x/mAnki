@@ -190,7 +190,7 @@ def _inspect_translated_meaning(
         issues["missing_hash"].append(row_id)
     if row.get("translation_reviewed") is True:
         issues["reviewed_count"] += 1
-    if row.get("translation_reviewed") not in (False, None):
+    if row.get("translation_reviewed") is not False and row.get("translation_reviewed") is not True and row.get("translation_reviewed") is not None:
         issues["invalid_status"].append(row_id)
 
 
@@ -244,7 +244,7 @@ def _record_translation_issues(
             issues["missing_hash"].append(row_id)
         if row.get("translation_reviewed") is True:
             issues["reviewed_count"] += 1
-        if row.get("translation_reviewed") not in (False, None):
+        if row.get("translation_reviewed") is not False and row.get("translation_reviewed") is not True and row.get("translation_reviewed") is not None:
             issues["invalid_status"].append(row_id)
     usage = row.get("translation_usage")
     if usage is not None and (
