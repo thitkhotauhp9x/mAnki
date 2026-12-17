@@ -16,6 +16,10 @@ It covers:
 - Using UK/US audio and playback-speed controls.
 - Syncing the collection to AnkiMobile / AnkiDroid.
 
+## Project decisions and implementation guardrails
+
+Before changing Anki fields, card templates, tags, import/export, or sync, read the [Anki Card Contract and Project Decision Record](PROJECT-DECISION-RECORD-ANKI-CARD-CONTRACT.md). It records the distinction between the existing 508-note Front/Back deck and the separate Oxford vocabulary Note Type, and provides a mandatory planning checklist to prevent specification drift.
+
 ## Project
 
 The Oxford Appearance Audio V2 implementation lives in `oxford_appearance_audio_v2/`.
