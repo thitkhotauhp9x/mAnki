@@ -263,7 +263,7 @@ def test_checkpoint_failure_preserves_journal_for_resume(tmp_path, monkeypatch):
     })
     original_journal = journal.read_bytes()
 
-    def fail_checkpoint(path, payload):
+    def fail_checkpoint(_path, _payload):
         raise OSError("simulated checkpoint storage failure")
 
     monkeypatch.setattr(module, "_atomic_write", fail_checkpoint)
