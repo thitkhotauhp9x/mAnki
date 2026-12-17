@@ -94,8 +94,8 @@ jobs:
 
           summary_lines.extend([
               "",
-              "Download the \`manki-translation-coverage\` artifact and open "
-              "\`html/index.html\` for file-by-file and line-by-line details.",
+              "Download the manki-translation-coverage artifact and open "
+              "html/index.html for file-by-file and line-by-line details.",
               "",
           ])
           with Path(os.environ["GITHUB_STEP_SUMMARY"]).open(
