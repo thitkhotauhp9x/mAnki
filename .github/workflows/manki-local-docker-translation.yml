@@ -72,6 +72,7 @@ jobs:
 
       - name: Verify source corpus and worker shard
         run: |
+          sha256sum data/source/vocabulary.json | cut -d ' ' -f1 > /tmp/manki-source.sha256
           python - <<'PY'
           import json, os
           from pathlib import Path
@@ -98,7 +99,8 @@ jobs:
             -e AI_BACKEND=local \
             -e LOCAL_TORCH_THREADS=2 \
             -v "$HF_HOME:/models/huggingface" \
-            -v "$PWD/data:/data" \
+            -v "$PWD/data/source:/data/source:ro" \
+            -v "$PWD/data/output:/data/output" \
             manki-local-translator:ci translate \
               --backend local \
               --input-json /data/source/vocabulary.json \
@@ -108,6 +110,8 @@ jobs:
 
       - name: Validate worker result and source immutability
         run: |
+          test "$(sha256sum data/source/vocabulary.json | cut -d ' ' -f1)" = "$(cat /tmp/manki-source.sha256)"
+          echo "PASS source JSON SHA-256 unchanged; Docker source mount is read-only"
           python - <<'PY'
           import json, os
           from pathlib import Path
