@@ -1,7 +1,5 @@
 """Additional local backend edge-case coverage without loading model weights."""
 from __future__ import annotations
-
-import json
 from types import SimpleNamespace
 
 import pytest
