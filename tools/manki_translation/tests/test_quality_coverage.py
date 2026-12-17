@@ -59,7 +59,12 @@ def test_review_sample_rejects_negative_and_handles_zero_and_missing_ids():
     rows = [
         {"source_row_id": "priority", "translation_status": "needs_review", "meaning_vi": "x"},
         translated("2", topic=None, category=None),
-        {"translation_status": "translated_unreviewed", "source_row_id": "", "topic": "Empty", "category": "Empty"},
+        {
+            "translation_status": "translated_unreviewed",
+            "source_row_id": "",
+            "topic": "Empty",
+            "category": "Empty",
+        },
     ]
     sample = quality.build_review_sample(rows, 3, "seed")
     assert len(sample) == 2
