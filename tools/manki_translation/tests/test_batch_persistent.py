@@ -492,7 +492,11 @@ def test_collect_rejects_unknown_and_duplicate_custom_ids(tmp_path: Path, monkey
             ),
         )
     valid_id = _custom_id("r0")
-    duplicate = (json.dumps({"custom_id": valid_id}) + "\n" + json.dumps({"custom_id": valid_id})).encode()
+    duplicate = (
+        json.dumps({"custom_id": valid_id})
+        + "\\n"
+        + json.dumps({"custom_id": valid_id})
+    ).encode()
     with pytest.raises(ValueError, match="Duplicate Batch custom_id"):
         collect_batch(
             source_path, checkpoint_path, manifest_path, tmp_path / "journal-2.jsonl",
