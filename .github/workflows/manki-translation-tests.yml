@@ -51,6 +51,7 @@ jobs:
         run: >-
           python -m pytest
           --cov=manki_translation
+          --cov-fail-under=100
           --cov-report=term-missing
           --cov-report=xml:coverage.xml
           --cov-report=html:htmlcov
