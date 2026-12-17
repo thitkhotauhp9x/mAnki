@@ -191,6 +191,7 @@ def test_collect_replays_journal_before_polling_existing_batch(tmp_path: Path, m
 
 
 def _make_batch_files(tmp_path: Path, *, checkpoint_rows: list[dict] | None = None):
+    tmp_path.mkdir(parents=True, exist_ok=True)
     source_rows = [_row(f"r{i}") for i in range(30_731)]
     source_path = tmp_path / "source.json"
     checkpoint_path = tmp_path / "checkpoint.json"
