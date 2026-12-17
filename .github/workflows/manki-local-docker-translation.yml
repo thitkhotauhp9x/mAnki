@@ -111,6 +111,7 @@ jobs:
           python - <<'PY'
           import json, os
           from pathlib import Path
+          from tools.manki_translation.manki_translation.quality import PRESERVED_FIELDS
           from tools.manki_translation.manki_translation.worker import worker_bounds
           source = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))
           output = json.loads(Path(f"data/output/worker-{os.environ['WORKER_INDEX']}.json").read_text(encoding="utf-8"))
