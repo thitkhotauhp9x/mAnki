@@ -12,6 +12,10 @@ on:
         description: "Optional prior full-translation run ID; leave blank for a fresh run"
         required: false
         type: string
+      resume_corpus_run_ids:
+        description: "Comma-separated run IDs containing full translated-corpus artifacts to restore"
+        required: false
+        type: string
       retry_failed:
         description: "Retry failed rows once after the first pass"
         required: true
@@ -74,6 +78,142 @@ jobs:
           PY
       - name: Prepare resume directory
         run: mkdir -p data/resume data/plan
+      - name: Validate resume source selection
+        env:
+          RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+          RESUME_CORPUS_RUN_IDS: ${{ inputs.resume_corpus_run_ids }}
+        run: |
+          if [ -n "$RESUME_RUN_ID" ] && [ -n "$RESUME_CORPUS_RUN_IDS" ]; then
+            echo "::error::Choose either resume_run_id (shard checkpoints) or resume_corpus_run_ids (full corpus artifacts), not both."
+            exit 1
+          fi
+      - name: Download prior full-corpus artifacts
+        if: inputs.resume_corpus_run_ids != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RESUME_CORPUS_RUN_IDS: ${{ inputs.resume_corpus_run_ids }}
+        run: |
+          set -euo pipefail
+          mkdir -p data/resume-corpus
+          python - <<'PY'
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          raw = os.environ["RESUME_CORPUS_RUN_IDS"]
+          run_ids = [value.strip() for value in raw.split(",") if value.strip()]
+          if not run_ids or any(not re.fullmatch(r"[0-9]+", value) for value in run_ids):
+              raise SystemExit("resume_corpus_run_ids must be comma-separated numeric GitHub Actions run IDs")
+          if len(run_ids) != len(set(run_ids)):
+              raise SystemExit("resume_corpus_run_ids contains duplicate run IDs")
+          for run_id in run_ids:
+              target = Path("data/resume-corpus") / run_id
+              target.mkdir(parents=True, exist_ok=True)
+              subprocess.run([
+                  "gh", "run", "download", run_id,
+                  "--repo", os.environ["GITHUB_REPOSITORY"],
+                  "--name", f"manki-full-translation-{run_id}",
+                  "--dir", str(target),
+              ], check=True)
+          PY
+      - name: Merge full-corpus artifacts into shard checkpoints
+        if: inputs.resume_corpus_run_ids != ''
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from manki_translation.translator import _context_hash
+          from manki_translation.quality import PRESERVED_FIELDS
+
+          source = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))
+          source_rows = source["entries"]
+          source_by_id = {str(row["source_row_id"]): row for row in source_rows}
+          merged_by_id = {row_id: dict(row) for row_id, row in source_by_id.items()}
+          translation_fields = (
+              "meaning_vi", "translation_status", "translation_model",
+              "translation_reviewed", "translation_review_reason",
+              "translation_usage", "translation_source_hash", "translation_error",
+          )
+          restored_ids = set()
+
+          artifact_files = sorted(
+              Path("data/resume-corpus").glob("*/vocabulary_translated.json")
+          )
+          if not artifact_files:
+              raise SystemExit("No vocabulary_translated.json found in the selected full-corpus artifacts")
+
+          for artifact_path in artifact_files:
+              payload = json.loads(artifact_path.read_text(encoding="utf-8"))
+              rows = payload.get("entries") if isinstance(payload, dict) else None
+              if not isinstance(rows, list):
+                  raise SystemExit(f"Invalid full-corpus artifact: {artifact_path}")
+              artifact_ids = set()
+              for row in rows:
+                  if not isinstance(row, dict):
+                      raise SystemExit(f"Invalid row in {artifact_path}")
+                  row_id = str(row.get("source_row_id", "")).strip()
+                  if not row_id or row_id not in source_by_id:
+                      raise SystemExit(f"Unknown or missing source_row_id in {artifact_path}: {row_id!r}")
+                  if row_id in artifact_ids:
+                      raise SystemExit(f"Duplicate source_row_id in {artifact_path}: {row_id}")
+                  artifact_ids.add(row_id)
+                  status = row.get("translation_status")
+                  if status is None:
+                      continue
+                  if status not in {"translated_unreviewed", "needs_review", "translation_failed"}:
+                      raise SystemExit(f"Invalid translation status for {row_id}: {status!r}")
+                  source_row = source_by_id[row_id]
+                  for field in PRESERVED_FIELDS:
+                      if row.get(field) != source_row.get(field):
+                          raise SystemExit(f"Source field mismatch for {row_id}: {field}")
+                  if row.get("translation_source_hash") != _context_hash(source_row):
+                      raise SystemExit(f"Stale or missing translation source hash for {row_id}")
+                  if status in {"translated_unreviewed", "needs_review"}:
+                      meaning = row.get("meaning_vi")
+                      if not isinstance(meaning, str) or not meaning.strip():
+                          raise SystemExit(f"Translated row has no meaning_vi: {row_id}")
+
+                  current = merged_by_id[row_id]
+                  if row_id in restored_ids:
+                      existing = {key: current.get(key) for key in translation_fields}
+                      candidate = {key: row.get(key) for key in translation_fields}
+                      if existing != candidate:
+                          raise SystemExit(f"Conflicting translations across resume artifacts: {row_id}")
+                      continue
+                  for field in translation_fields:
+                      if field in row:
+                          current[field] = row[field]
+                  restored_ids.add(row_id)
+
+          for shard_index in range(16):
+              start = shard_index * 2000
+              shard_rows = source_rows[start:start + 2000]
+              checkpoint = {
+                  "entries": [
+                      merged_by_id[str(row["source_row_id"])]
+                      for row in shard_rows
+                  ]
+              }
+              target = Path("data/resume") / f"shard-{shard_index}.json"
+              target.write_text(
+                  json.dumps(checkpoint, ensure_ascii=False, indent=2) + "\n",
+                  encoding="utf-8",
+              )
+
+          translated = sum(
+              row.get("translation_status") in {"translated_unreviewed", "needs_review"}
+              and bool(row.get("meaning_vi"))
+              for row in merged_by_id.values()
+          )
+          print(json.dumps({
+              "resume_artifacts": len(artifact_files),
+              "restored_translated_rows": translated,
+              "restored_rows_with_any_status": len(restored_ids),
+              "source_rows": len(source_rows),
+              "checkpoint_shards_written": 16,
+          }, ensure_ascii=False, indent=2))
+          PY
       - name: Restore prior shard checkpoints for global planning
         if: inputs.resume_run_id != ''
         uses: actions/download-artifact@v7
