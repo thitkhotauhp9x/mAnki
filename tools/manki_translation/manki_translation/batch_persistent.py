@@ -127,7 +127,10 @@ def _replay_journal(
         if source is None or record.get("source_hash") != _context_hash(source):
             continue
         previous = current.get(row_id)
-        if previous and isinstance(previous.get("meaning_vi"), str) and previous["meaning_vi"].strip():
+        has_meaning = isinstance(previous.get("meaning_vi"), str) and bool(
+            previous["meaning_vi"].strip()
+        ) if previous else False
+        if has_meaning:
             continue
         for field in PRESERVED_FIELDS:
             if result.get(field) != source.get(field):
@@ -148,7 +151,11 @@ def _replay_journal(
     return applied
 
 
-def _select_pending(source_rows: list[dict[str, Any]], checkpoint_rows: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
+def _select_pending(
+    source_rows: list[dict[str, Any]],
+    checkpoint_rows: list[dict[str, Any]],
+    limit: int,
+) -> list[dict[str, Any]]:
     if limit != 500:
         raise ValueError("M2 requires exactly 500 records")
     source = _index_rows(source_rows, "source")
@@ -184,7 +191,9 @@ def submit_batch(
     if os.getenv("AI_BASE_URL", "").strip():
         raise ValueError("OpenAI Batch requires the official endpoint; AI_BASE_URL must be empty")
     if manifest_path.exists():
-        raise FileExistsError(f"Manifest already exists; collect/resume it instead: {manifest_path}")
+        raise FileExistsError(
+            f"Manifest already exists; collect/resume it instead: {manifest_path}"
+        )
     source_payload = _read_payload(source_path, "source")
     checkpoint = _read_payload(checkpoint_path, "checkpoint")
     if len(source_payload["entries"]) != 30_731:
@@ -198,7 +207,8 @@ def submit_batch(
     input_path.parent.mkdir(parents=True, exist_ok=True)
     with input_path.open("w", encoding="utf-8") as stream:
         for row in selected:
-            stream.write(json.dumps(_request_line(row, configured_model), ensure_ascii=False) + "\n")
+            request = _request_line(row, configured_model)
+            stream.write(json.dumps(request, ensure_ascii=False) + "\n")
         stream.flush()
         os.fsync(stream.fileno())
     api = client or OpenAI(api_key=api_key, max_retries=2, timeout=60)
@@ -262,7 +272,13 @@ def collect_batch(
         _atomic_json(manifest_path, manifest)
         if batch.status in {"failed", "expired", "cancelled"}:
             raise RuntimeError(f"Batch ended with status {batch.status}")
-        return {"status": batch.status, "batch_id": batch.id, "persisted": len(manifest["persisted_source_row_ids"]), "pending": 500 - len(manifest["persisted_source_row_ids"])}
+        persisted_count = len(manifest["persisted_source_row_ids"])
+        return {
+            "status": batch.status,
+            "batch_id": batch.id,
+            "persisted": persisted_count,
+            "pending": 500 - persisted_count,
+        }
     manifest["output_file_id"] = batch.output_file_id
     manifest["error_file_id"] = batch.error_file_id
     _atomic_json(manifest_path, manifest)

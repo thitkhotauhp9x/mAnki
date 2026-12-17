@@ -116,7 +116,10 @@ def test_collect_resumes_non_completed_batch_without_resubmitting(tmp_path: Path
     manifest_path = tmp_path / "manifest.json"
     journal_path = tmp_path / "journal.jsonl"
     source_path.write_text(json.dumps({"entries": source_rows}), encoding="utf-8")
-    checkpoint_path.write_text(json.dumps({"entries": [], "translated_record_count": 0}), encoding="utf-8")
+    checkpoint_path.write_text(
+        json.dumps({"entries": [], "translated_record_count": 0}),
+        encoding="utf-8",
+    )
     manifest_path.write_text(json.dumps({
         "milestone": "M2", "model": "test-model",
         "source_row_ids": [row["source_row_id"] for row in source_rows[:500]],
