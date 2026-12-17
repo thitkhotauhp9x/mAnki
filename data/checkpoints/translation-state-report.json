@@ -1,0 +1,8 @@
+{
+  "checkpoint_origin": "initial 50-record seed artifact",
+  "checkpoint_records": 500,
+  "valid_translations": 500,
+  "failed_records": 0,
+  "new_range": "0-499",
+  "workers": 4
+}
