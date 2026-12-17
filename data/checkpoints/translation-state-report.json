@@ -1,5 +1,5 @@
 {
-  "checkpoint_origin": "initial 50-record seed artifact",
+  "checkpoint_origin": "existing persistent checkpoint",
   "checkpoint_records": 500,
   "valid_translations": 500,
   "failed_records": 0,
