@@ -1,0 +1,22 @@
+services:
+  batch:
+    image: manki-translation-batch:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    working_dir: /app
+    entrypoint:
+      - python
+      - -m
+      - manki_translation.batch_pilot
+    env_file:
+      - .env
+    environment:
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      # Immutable source corpus: readable inside the container, never modified.
+      - ../../data/source:/data/source:ro
+      # Durable checkpoint and Batch artifacts are stored on the host.
+      - ../../data/checkpoints:/data/checkpoints
+      - ../../artifacts/m2:/data/artifacts/m2
+    init: true
