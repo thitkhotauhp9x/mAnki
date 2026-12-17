@@ -242,18 +242,16 @@ def test_read_worker_shard_rejects_invalid_worker_payloads(
         )
 
 
-def test_merge_worker_outputs_rejects_overlapping_worker_claims(tmp_path):
-    from manki_translation.worker import merge_worker_outputs
+def test_merge_worker_rows_rejects_overlapping_claims():
+    from manki_translation.worker import _merge_worker_rows
 
-    source_rows = [_complete_source_row(str(i)) for i in range(4)]
-    source_path = tmp_path / "source.json"
-    source_path.write_text(json.dumps({"entries": source_rows}), encoding="utf-8")
-    first = tmp_path / "worker0.json"
-    second = tmp_path / "worker1.json"
-    _write_worker_file(first, source_rows, {"0", "1"})
-    _write_worker_file(second, source_rows, {"0", "1"})
-    with pytest.raises(ValueError, match="shard mismatch"):
-        merge_worker_outputs(source_path, [first, second], tmp_path / "merged.json")
+    original = _complete_source_row("0")
+    merged = {"0": original}
+    with pytest.raises(ValueError, match="Duplicate worker translations"):
+        _merge_worker_rows(
+            1, [{**original, "meaning_vi": "nghĩa"}], ["0"],
+            merged=merged, claimed={"0"},
+        )
 
 
 def test_merge_worker_outputs_requires_expected_number_of_translations(tmp_path):
@@ -262,10 +260,15 @@ def test_merge_worker_outputs_requires_expected_number_of_translations(tmp_path)
     source_rows = [_complete_source_row("0"), _complete_source_row("1")]
     source_path = tmp_path / "source.json"
     source_path.write_text(json.dumps({"entries": source_rows}), encoding="utf-8")
-    empty_worker = tmp_path / "worker.json"
-    _write_worker_file(empty_worker, source_rows, set())
-    with pytest.raises(ValueError, match="Expected 2 translated records, got 0"):
-        merge_worker_outputs(source_path, [empty_worker], tmp_path / "merged.json")
+    import manki_translation.worker as module
+
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(module, "_apply_worker", lambda *_args: None)
+    try:
+        with pytest.raises(ValueError, match="Expected 2 translated records, got 0"):
+            merge_worker_outputs(source_path, ["unused.json"], tmp_path / "merged.json")
+    finally:
+        monkeypatch.undo()
 
 
 def test_merge_worker_outputs_with_no_workers_preserves_source(tmp_path):
