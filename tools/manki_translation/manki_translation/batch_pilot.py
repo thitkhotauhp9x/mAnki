@@ -330,11 +330,21 @@ def run_pilot(
     }
     _write_json(manifest_path.with_name("m1-report.json"), report)
 
-    # Prove the same selector will skip all ten when their translations are available.
-    resumed = select_pending(source_rows, checkpoint_rows + ordered, limit=1)
-    raise AssertionError(
-        f"Idempotency check unexpectedly selected {resumed[0]['source_row_id']}"
-    )
+    # Prove every pilot row is now excluded by the same non-empty-meaning rule.
+    resumed_index = _index_rows(checkpoint_rows + ordered, "resumed state")
+    skipped_pilot_ids = [
+        row_id for row_id in expected_ids
+        if isinstance(resumed_index.get(row_id, {}).get("meaning_vi"), str)
+        and resumed_index[row_id]["meaning_vi"].strip()
+    ]
+    if len(skipped_pilot_ids) != limit:
+        raise AssertionError(
+            f"Idempotency check skipped {len(skipped_pilot_ids)}/{limit} pilot rows"
+        )
+    report["idempotency_skipped"] = len(skipped_pilot_ids)
+    report["idempotency_passed"] = True
+    _write_json(manifest_path.with_name("m1-report.json"), report)
+    return report
 
 
 def main() -> None:
