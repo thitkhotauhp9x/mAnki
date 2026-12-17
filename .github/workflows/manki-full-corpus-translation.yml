@@ -204,6 +204,15 @@ jobs:
                           current[field] = row[field]
                   restored_ids.add(row_id)
 
+              expected_ids = set(source_by_id)
+              if artifact_ids != expected_ids:
+                  missing_ids = len(expected_ids - artifact_ids)
+                  extra_ids = len(artifact_ids - expected_ids)
+                  raise SystemExit(
+                      f"Full-corpus artifact {artifact_path} does not match the immutable source ID set "
+                      f"(missing={missing_ids}, extra={extra_ids})"
+                  )
+
           for shard_index in range(16):
               start = shard_index * 2000
               shard_rows = source_rows[start:start + 2000]
