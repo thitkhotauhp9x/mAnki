@@ -1,6 +1,9 @@
 name: TiDB Connectivity Check
 
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/tidb-connectivity-check.yml'
   workflow_dispatch:
 
 permissions:
