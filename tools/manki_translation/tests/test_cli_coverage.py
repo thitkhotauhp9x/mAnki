@@ -188,3 +188,40 @@ def test_cli_module_entry_point_invokes_main(tmp_path, monkeypatch, capsys):
     runpy.run_module("manki_translation.cli", run_name="__main__")
 
     assert json.loads(capsys.readouterr().out)["entry_point"] is True
+
+
+def test_cli_passes_exact_source_row_ids_file_to_translator(tmp_path, monkeypatch):
+    source = tmp_path / "source.json"
+    ids_file = tmp_path / "selected-ids.json"
+    source.write_text(json.dumps({"entries": [
+        {"source_row_id": "a", "word": "bank"},
+        {"source_row_id": "b", "word": "riverbank"},
+    ]}), encoding="utf-8")
+    ids_file.write_text(json.dumps(["b"]), encoding="utf-8")
+    captured = {}
+
+    class FakeOpenAI:
+        def __init__(self, *, model=None, base_url=None):
+            self.model = model
+
+    def translate(_source, _output, _translator, **options):
+        captured.update(options)
+        return {"ok": True}
+
+    monkeypatch.setattr(cli, "OpenAITranslator", FakeOpenAI)
+    monkeypatch.setattr(cli, "load_dotenv", lambda: None)
+    monkeypatch.setattr(cli, "translate_vocabulary", translate)
+    _args(monkeypatch, "--input-json", source, "--source-row-ids-file", ids_file)
+    cli.main()
+
+    assert captured["selected_source_row_ids"] == {"b"}
+
+
+def test_cli_rejects_duplicate_source_row_ids_file(tmp_path, monkeypatch):
+    source = tmp_path / "source.json"
+    ids_file = tmp_path / "selected-ids.json"
+    source.write_text(json.dumps({"entries": []}), encoding="utf-8")
+    ids_file.write_text(json.dumps(["a", "a"]), encoding="utf-8")
+    _args(monkeypatch, "--input-json", source, "--source-row-ids-file", ids_file)
+    with pytest.raises(SystemExit):
+        cli.main()
