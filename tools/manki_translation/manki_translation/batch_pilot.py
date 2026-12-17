@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any
 
 from openai import OpenAI
-from pydantic import ValidationError
 
 from .models import TranslationOutput, translation_context
 from .quality import PRESERVED_FIELDS
