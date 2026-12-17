@@ -116,9 +116,13 @@ def test_internal_row_inspector_handles_missing_invalid_and_failed_statuses():
             "translation_reviewed": True,
         }, source("3"), issues,
     )
+    quality._inspect_translation_row(
+        "4", {**source("4"), "translation_status": "translation_failed"},
+        source("4"), issues,
+    )
     assert issues["pending_count"] == 1
     assert issues["invalid_status"] == ["2"]
-    assert issues["failed_count"] == 0
+    assert issues["failed_count"] == 1
 
 
 def test_internal_meaning_and_usage_inspectors_cover_all_validation_paths():
