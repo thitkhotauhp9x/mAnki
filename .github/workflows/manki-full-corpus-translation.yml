@@ -30,6 +30,11 @@ on:
         options:
           - openai
           - local
+      update_repository:
+        description: "Commit the audited translated corpus to this branch"
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -371,6 +376,7 @@ jobs:
               if merged_by_id.get(row_id, {}).get("translation_status") == "translation_failed"
           ]
           report["ai_provider"] = "${{ inputs.ai_provider }}"
+          report["repository_update_requested"] = "${{ inputs.update_repository }}" == "true"
           report["ai_model"] = (
               os.environ.get("AI_MODEL", "") if "${{ inputs.ai_provider }}" == "openai"
               else os.environ.get("LOCAL_TRANSLATION_MODEL", "Qwen/Qwen2.5-1.5B-Instruct")
@@ -421,3 +427,43 @@ jobs:
             translation-review-sample.json
           if-no-files-found: warn
           retention-days: 30
+
+  persist-to-repository:
+    name: Persist audited corpus to repository
+    needs: merge-and-audit
+    if: inputs.update_repository == true && needs.merge-and-audit.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download audited translation artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: manki-full-translation-${{ github.run_id }}
+          path: downloaded
+      - name: Stage audited corpus
+        run: |
+          set -euo pipefail
+          test -s downloaded/vocabulary_translated.json
+          test -s downloaded/data-quality-report.json
+          mkdir -p data/translated/full-corpus
+          cp downloaded/vocabulary_translated.json data/translated/full-corpus/vocabulary_translated.json
+          cp downloaded/data-quality-report.json data/translated/full-corpus/data-quality-report.json
+      - name: Commit audited corpus
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/translated/full-corpus/vocabulary_translated.json data/translated/full-corpus/data-quality-report.json
+          if git diff --cached --quiet; then
+            echo "No repository changes to commit."
+          else
+            git commit -m "data: persist audited full-corpus translations"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
