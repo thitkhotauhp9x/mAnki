@@ -1,0 +1,74 @@
+name: TiDB Connectivity Check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tidb-connectivity-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Verify TiDB connection (read-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TIDB_HOST: ${{ secrets.TIDB_HOST }}
+      TIDB_PORT: ${{ secrets.TIDB_PORT }}
+      TIDB_USER: ${{ secrets.TIDB_USER }}
+      TIDB_PASSWORD: ${{ secrets.TIDB_PASSWORD }}
+      TIDB_DATABASE: ${{ secrets.TIDB_DATABASE }}
+    steps:
+      - name: Check required secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in TIDB_HOST TIDB_PORT TIDB_USER TIDB_PASSWORD TIDB_DATABASE; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing GitHub Actions secret: ${name}"
+              exit 1
+            fi
+          done
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install MySQL-compatible connector
+        run: python -m pip install --disable-pip-version-check "mysql-connector-python>=9,<10"
+
+      - name: Connect to TiDB using verified TLS
+        run: |
+          python - <<'PY'
+          import os
+          import mysql.connector
+
+          connection = mysql.connector.connect(
+              host=os.environ["TIDB_HOST"],
+              port=int(os.environ["TIDB_PORT"]),
+              user=os.environ["TIDB_USER"],
+              password=os.environ["TIDB_PASSWORD"],
+              database=os.environ["TIDB_DATABASE"],
+              ssl_ca="/etc/ssl/certs/ca-certificates.crt",
+              ssl_verify_cert=True,
+              ssl_verify_identity=True,
+              connection_timeout=15,
+          )
+          try:
+              cursor = connection.cursor()
+              cursor.execute("SELECT VERSION(), DATABASE()")
+              version, database = cursor.fetchone()
+              cursor.execute("SELECT 1")
+              assert cursor.fetchone()[0] == 1
+              print(f"Connection: PASS")
+              print(f"Server version: {version}")
+              print(f"Selected database: {database}")
+              print("TLS certificate and hostname verification: enabled")
+              cursor.close()
+          finally:
+              connection.close()
+          PY
