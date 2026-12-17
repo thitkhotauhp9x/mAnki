@@ -87,7 +87,7 @@ jobs:
           PY
 
       - name: Build local CPU Docker image
-        run: docker build -f Dockerfile -t manki-local-translator:ci tools/manki_translation
+        run: docker build -f tools/manki_translation/Dockerfile -t manki-local-translator:ci tools/manki_translation
 
       - name: Run local inference (no API key)
         run: |
