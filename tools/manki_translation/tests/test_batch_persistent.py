@@ -284,7 +284,10 @@ def test_submit_batch_rejects_wrong_source_and_checkpoint_counts(tmp_path: Path,
     source_path = tmp_path / "source.json"
     checkpoint_path = tmp_path / "checkpoint.json"
     source_path.write_text(json.dumps({"entries": [_row("one")]}), encoding="utf-8")
-    checkpoint_path.write_text(json.dumps({"entries": [], "translated_record_count": 0}), encoding="utf-8")
+    checkpoint_path.write_text(
+        json.dumps({"entries": [], "translated_record_count": 0}),
+        encoding="utf-8",
+    )
     with pytest.raises(ValueError, match="30,731"):
         submit_batch(
             source_path, checkpoint_path, tmp_path / "manifest.json",
@@ -420,7 +423,9 @@ def test_replay_journal_rejects_corrupted_result(tmp_path: Path):
         )
 
 
-def test_collect_rejects_missing_key_invalid_manifest_and_terminal_batch(tmp_path: Path, monkeypatch):
+def test_collect_rejects_missing_key_invalid_manifest_and_terminal_batch(
+    tmp_path: Path, monkeypatch
+):
     from manki_translation.batch_persistent import collect_batch
 
     _, source_path, checkpoint_path = _make_batch_files(tmp_path)
@@ -432,7 +437,10 @@ def test_collect_rejects_missing_key_invalid_manifest_and_terminal_batch(tmp_pat
     monkeypatch.setenv("OPENAI_API_KEY", "test")
     manifest_path.write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError, match="valid M2"):
-        collect_batch(source_path, checkpoint_path, manifest_path, journal_path, client=_fake_batch_client())
+        collect_batch(
+            source_path, checkpoint_path, manifest_path, journal_path,
+            client=_fake_batch_client(),
+        )
     manifest_path.write_text(json.dumps({
         "milestone": "M2", "source_row_ids": [f"r{i}" for i in range(500)],
         "persisted_source_row_ids": [], "batch_id": "batch",
@@ -479,7 +487,9 @@ def test_collect_rejects_unknown_and_duplicate_custom_ids(tmp_path: Path, monkey
     with pytest.raises(ValueError, match="Unknown Batch custom_id"):
         collect_batch(
             source_path, checkpoint_path, manifest_path, tmp_path / "journal.jsonl",
-            client=_fake_batch_client(status="completed", output_file_id="out", output=unknown.encode()),
+            client=_fake_batch_client(
+                status="completed", output_file_id="out", output=unknown.encode()
+            ),
         )
     valid_id = _custom_id("r0")
     duplicate = (json.dumps({"custom_id": valid_id}) + "\n" + json.dumps({"custom_id": valid_id})).encode()
