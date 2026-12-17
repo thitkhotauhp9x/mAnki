@@ -121,10 +121,28 @@ jobs:
         if: inputs.resume_corpus_run_ids != ''
         run: |
           python - <<'PY'
+          import hashlib
           import json
           from pathlib import Path
-          from manki_translation.translator import _context_hash
-          from manki_translation.quality import PRESERVED_FIELDS
+
+          PRESERVED_FIELDS = (
+              "word", "topic", "category", "word_list", "sublist_id",
+              "word_list_url", "word_url", "cefr_level",
+              "part_of_speech", "part_of_speech_status",
+          )
+
+          def context_hash(row):
+              def clean(value):
+                  if value is None:
+                      return None
+                  value = str(value).strip()
+                  return value or None
+              context = {
+                  key: clean(row.get(key))
+                  for key in ("word", "part_of_speech", "topic", "category", "cefr_level")
+              }
+              encoded = json.dumps(context, ensure_ascii=False, sort_keys=True).encode("utf-8")
+              return hashlib.sha256(encoded).hexdigest()
 
           source = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))
           source_rows = source["entries"]
@@ -167,7 +185,7 @@ jobs:
                   for field in PRESERVED_FIELDS:
                       if row.get(field) != source_row.get(field):
                           raise SystemExit(f"Source field mismatch for {row_id}: {field}")
-                  if row.get("translation_source_hash") != _context_hash(source_row):
+                  if row.get("translation_source_hash") != context_hash(source_row):
                       raise SystemExit(f"Stale or missing translation source hash for {row_id}")
                   if status in {"translated_unreviewed", "needs_review"}:
                       meaning = row.get("meaning_vi")
