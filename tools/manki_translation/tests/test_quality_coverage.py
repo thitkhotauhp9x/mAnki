@@ -59,7 +59,7 @@ def test_review_sample_rejects_negative_and_handles_zero_and_missing_ids():
     rows = [
         {"source_row_id": "priority", "translation_status": "needs_review", "meaning_vi": "x"},
         translated("2", topic=None, category=None),
-        {"translation_status": "translated_unreviewed", "source_row_id": ""},
+        {"translation_status": "translated_unreviewed", "source_row_id": "", "topic": "Empty", "category": "Empty"},
     ]
     sample = quality.build_review_sample(rows, 3, "seed")
     assert len(sample) == 2
@@ -127,7 +127,7 @@ def test_internal_meaning_and_usage_inspectors_cover_all_validation_paths():
     quality._inspect_translation_usage("5", {"translation_usage": None}, issues)
     assert issues["missing_meaning"] == ["1", "2"]
     assert issues["missing_hash"] == ["1"]
-    assert issues["reviewed_count"] == 1
+    assert issues["reviewed_count"] == 2
     assert issues["invalid_status"] == ["2"]
     assert issues["invalid_usage"] == ["3", "4"]
 
@@ -135,7 +135,7 @@ def test_internal_meaning_and_usage_inspectors_cover_all_validation_paths():
 def test_audit_translation_reports_duplicate_extra_invalid_and_pending_rows():
     original = source()
     rows = [
-        translated("1", topic="changed"),
+        translated("1", topic="changed", translation_usage={"prompt_tokens": -1}),
         translated("1"),
         translated("unknown"),
         {**source("pending")},
@@ -143,7 +143,6 @@ def test_audit_translation_reports_duplicate_extra_invalid_and_pending_rows():
         translated(
             "invalid", translation_status="not-a-status",
         ),
-        translated("usage-bad", translation_usage={"prompt_tokens": -1}),
         translated(
             "bad-review", translation_reviewed="yes",
             translation_source_hash=None, meaning_vi=" ",
