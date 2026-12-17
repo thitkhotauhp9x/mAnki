@@ -331,7 +331,8 @@ def run_pilot(
     _write_json(manifest_path.with_name("m1-report.json"), report)
 
     # Prove every pilot row is now excluded by the same non-empty-meaning rule.
-    resumed_index = _index_rows(checkpoint_rows + ordered, "resumed state")
+    resumed_index = _index_rows(checkpoint_rows, "resumed checkpoint")
+    resumed_index.update(_index_rows(ordered, "pilot output"))
     skipped_pilot_ids = [
         row_id for row_id in expected_ids
         if isinstance(resumed_index.get(row_id, {}).get("meaning_vi"), str)
