@@ -5,6 +5,7 @@ on:
     paths:
       - "tools/manki_translation/**"
       - ".github/workflows/manki-translation-tests.yml"
+      - ".github/workflows/manki-local-docker-translation.yml"
   push:
     branches:
       - main
@@ -14,6 +15,7 @@ on:
     paths:
       - "tools/manki_translation/**"
       - ".github/workflows/manki-translation-tests.yml"
+      - ".github/workflows/manki-local-docker-translation.yml"
   workflow_dispatch:
 
 permissions:
