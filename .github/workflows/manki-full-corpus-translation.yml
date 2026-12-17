@@ -220,6 +220,8 @@ jobs:
     if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      TRANSLATE_JOBS_RESULT: ${{ needs.translate.result }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -256,6 +258,7 @@ jobs:
         run: |
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
           from manki_translation.quality import audit_vocabulary
           source = json.loads(Path("data/source/vocabulary.json").read_text(encoding="utf-8"))
@@ -302,8 +305,10 @@ jobs:
               ),
           }
           report["translation_completion"] = bool(report.get("translation_completion")) and not missing_shards and not extra_ids
+          report["translation_jobs_result"] = os.environ["TRANSLATE_JOBS_RESULT"]
           report["translation_run_success"] = (
-              bool(report.get("data_completion"))
+              report["translation_jobs_result"] == "success"
+              and bool(report.get("data_completion"))
               and not missing_shards
               and not extra_ids
               and not selected_pending
