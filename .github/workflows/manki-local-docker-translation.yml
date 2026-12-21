@@ -62,7 +62,7 @@ jobs:
           key: manki-qwen25-1.5b-cpu-v1
 
       - name: Download immutable source vocabulary
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: oxford-vocabulary-full
           path: data/source
@@ -153,7 +153,7 @@ jobs:
           ref: ${{ github.ref }}
 
       - name: Download immutable source vocabulary
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: oxford-vocabulary-full
           path: data/source
@@ -162,7 +162,7 @@ jobs:
           run-id: ${{ inputs.source_run_id }}
 
       - name: Download all worker outputs
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: manki-local-worker-*-${{ github.run_id }}
           path: worker-results

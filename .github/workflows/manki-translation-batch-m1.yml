@@ -58,7 +58,7 @@ jobs:
           test -z "$AI_BASE_URL" || { echo "::error::Batch API pilot requires the official OpenAI endpoint; AI_BASE_URL must be empty"; exit 1; }
 
       - name: Download immutable source corpus
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: oxford-vocabulary-full
           path: data/source

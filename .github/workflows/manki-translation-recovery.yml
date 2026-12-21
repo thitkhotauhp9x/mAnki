@@ -45,7 +45,7 @@ jobs:
           test -n "$AI_MODEL" || { echo "::error::AI_MODEL is missing"; exit 1; }
 
       - name: Download immutable source corpus
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: oxford-vocabulary-full
           path: data/source
@@ -71,7 +71,7 @@ jobs:
           PY
 
       - name: Download prior shard checkpoint
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: manki-translation-shard-${{ matrix.shard }}
           path: data/resume
@@ -174,7 +174,7 @@ jobs:
           python-version: "3.12"
 
       - name: Download immutable source corpus
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: oxford-vocabulary-full
           path: data/source
@@ -183,7 +183,7 @@ jobs:
           run-id: 49643429616
 
       - name: Download all recovery shard artifacts
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: manki-translation-shard-*
           path: data/shards
