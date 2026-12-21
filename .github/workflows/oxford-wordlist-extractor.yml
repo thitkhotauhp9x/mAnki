@@ -59,7 +59,7 @@ jobs:
           assert len(report["audio_url_checks"]) > 0, report
           print(json.dumps(report, indent=2))
           PY
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: oxford-vocabulary-smoke-test
           path: data/oxford-vocabulary/
