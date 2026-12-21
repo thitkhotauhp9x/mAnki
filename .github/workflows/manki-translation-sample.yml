@@ -116,7 +116,7 @@ jobs:
 
       - name: Upload translated sample and report
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: manki-translation-sample-${{ github.run_id }}
           path: |
