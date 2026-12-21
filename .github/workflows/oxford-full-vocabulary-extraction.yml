@@ -42,7 +42,7 @@ jobs:
 
       - name: Restore checkpoint from an earlier run
         if: inputs.resume_from_run_id != ''
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: oxford-vocabulary-full
           path: data/oxford-vocabulary

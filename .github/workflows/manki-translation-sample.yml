@@ -62,7 +62,7 @@ jobs:
           echo "Required API configuration is present."
 
       - name: Download Oxford vocabulary artifact
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: oxford-vocabulary-full
           path: data/oxford-vocabulary

@@ -38,7 +38,7 @@ jobs:
           test -n "$AI_MODEL" || { echo "::error::AI_MODEL is missing"; exit 1; }
 
       - name: Download immutable source corpus
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: oxford-vocabulary-full
           path: data/source
@@ -129,7 +129,7 @@ jobs:
     needs: translate-pilot
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: manki-translation-pilot-50
           path: downloaded-pilot

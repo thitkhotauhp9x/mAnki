@@ -61,7 +61,7 @@ jobs:
           test -n "$AI_MODEL" || { echo "::error::AI_MODEL is missing"; exit 1; }
           test -z "$AI_BASE_URL" || { echo "::error::Use the official OpenAI endpoint; AI_BASE_URL must be empty"; exit 1; }
       - name: Download immutable source corpus
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: oxford-vocabulary-full
           path: data/source
@@ -76,7 +76,7 @@ jobs:
           fi
       - name: Restore previous Batch manifest and checkpoint
         if: inputs.action == 'collect'
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: ${{ env.ARTIFACT_NAME }}-${{ inputs.manifest_run_id }}
           path: .
@@ -85,7 +85,7 @@ jobs:
           run-id: ${{ inputs.manifest_run_id }}
       - name: Restore latest cumulative checkpoint for a new Batch
         if: inputs.action == 'submit' && inputs.checkpoint_run_id != ''
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: ${{ env.ARTIFACT_NAME }}-${{ inputs.checkpoint_run_id }}
           path: artifacts/previous
